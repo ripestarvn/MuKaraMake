@@ -15,7 +15,7 @@ export function toSRT(lines: Line[]): string {
 export function toLRC(lines: Line[], project?: Project): string {
   const head: string[] = [];
   if (project?.title) head.push(`[ti:${project.title}]`);
-  head.push('[by:Karaoke Studio]');
+  head.push('[by:MuKaraMake]');
   const body = lines
     .filter((l) => l.text.trim())
     .map((l) => {
@@ -41,7 +41,7 @@ export function toKRC(lines: Line[], project: Project): string {
     `[ti:${project.title || 'Karaoke'}]`,
     '[ar:]',
     '[al:]',
-    '[by:Karaoke Studio]',
+    '[by:MuKaraMake]',
     '[offset:0]',
     '[language:0]',
     `[total:${total}]`,
@@ -188,10 +188,10 @@ export function toASS(lines: Line[], project: Project): string {
       Math.round(st.fontSize),
       assColor(eff.highlightColor),
       assColor(eff.baseColor),
-      assColor(st.strokeColor),
+      assColor(eff.strokeColor),
       assColor(st.shadowColor),
       st.fontWeight >= 600 ? -1 : 0,
-      0,
+      st.italic ? -1 : 0,
       0,
       0,
       100,

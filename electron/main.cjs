@@ -1,12 +1,39 @@
 // Electron shell: runs the same UI as the browser build, fully offline.
 const { app, BrowserWindow, Menu, dialog, ipcMain, session, shell } = require('electron');
 const { spawn } = require('child_process');
+const { createDiscordPresence } = require('./discordRpc.cjs');
 const fs = require('fs');
 const http = require('http');
+const https = require('https');
 const os = require('os');
 const path = require('path');
 
 const devUrl = process.env.VITE_DEV_SERVER;
+
+/** The app used to be called "Karaoke Studio"; keep the saved projects after the rename. */
+function migrateUserData() {
+  const base = app.getPath('appData');
+  const target = path.join(base, 'MuKaraMake');
+  if (fs.existsSync(target)) return;
+  for (const oldName of ['Karaoke Studio', 'karaoke-studio']) {
+    const oldDir = path.join(base, oldName);
+    if (!fs.existsSync(oldDir)) continue;
+    try {
+      fs.renameSync(oldDir, target);
+      return;
+    } catch {
+      /* try the next old name; the app then starts with a fresh profile */
+    }
+  }
+}
+
+migrateUserData();
+
+/** Rich Presence for the Discord profile; stays null until Discord is reachable. */
+let discordPresence = null;
+ipcMain.on('presence:set', (_event, activity) => {
+  if (discordPresence) discordPresence.set(activity);
+});
 
 /** ffmpeg-static ships the encoder next to node_modules; it lives outside app.asar when packaged. */
 function ffmpegPath() {
@@ -175,18 +202,76 @@ function embedHost() {
         return;
       }
       const id = match[1];
-      const src = `https://www.youtube.com/embed/${id}?rel=0&origin=${encodeURIComponent(host)}`;
+      // The lyrics preview can ask for a playback quality (vq) and for the
+      // player to resume at a time after the wrapper is reloaded.
+      const query = new URL(req.url || '/', 'http://127.0.0.1').searchParams;
+      const vqRaw = query.get('vq') || '';
+      const vq = /^(small|medium|large|hd720|hd1080|hd1440|hd2160|highres)$/.test(vqRaw) ? vqRaw : '';
+      const start = Math.max(0, Math.floor(Number(query.get('start')) || 0));
+      const autoplay = query.get('autoplay') === '1';
+      const src = `https://www.youtube.com/embed/${id}?rel=0&enablejsapi=1&playsinline=1&origin=${encodeURIComponent(host)}${
+        vq ? `&vq=${vq}` : ''
+      }${start > 0 ? `&start=${start}` : ''}${autoplay ? '&autoplay=1' : ''}`;
+      // The wrapper talks to the YouTube iframe with the player's postMessage
+      // API, so the lyrics preview can follow the player clock and seek it.
       const html = `<!doctype html><html><head><meta charset="utf-8">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <style>html,body{margin:0;height:100%;background:#000}iframe{border:0;display:block;width:100%;height:100%}</style>
-</head><body><iframe src="${src}" title="YouTube preview"
+</head><body><iframe id="yt" src="${src}" title="YouTube preview"
 allow="accelerometer; autoplay; encrypted-media; picture-in-picture" allowfullscreen
-referrerpolicy="strict-origin-when-cross-origin"></iframe></body></html>`;
+referrerpolicy="strict-origin-when-cross-origin"></iframe>
+<script>
+(function () {
+  var frame = document.getElementById('yt');
+  var videoId = ${JSON.stringify(id)};
+  var clientId = 'karaoke-' + Math.random().toString(36).slice(2);
+  var playerInfo = {};
+  function send(func, args) {
+    try {
+      frame.contentWindow.postMessage(JSON.stringify({ event: 'command', func: func, args: args || [], id: clientId, channel: 'widget' }), 'https://www.youtube.com');
+    } catch (e) {}
+  }
+  function listen() {
+    try {
+      frame.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: clientId, channel: 'widget' }), 'https://www.youtube.com');
+    } catch (e) {}
+  }
+  frame.addEventListener('load', function () { listen(); setTimeout(listen, 700); setTimeout(listen, 2500); });
+  window.addEventListener('message', function (event) {
+    if (event.source !== frame.contentWindow) return;
+    var data = event.data;
+    if (typeof data === 'string') { try { data = JSON.parse(data); } catch (err) { return; } }
+    if (!data || typeof data !== 'object') return;
+    if ((data.event === 'infoDelivery' || data.event === 'initialDelivery') && data.info && typeof data.info === 'object') {
+      for (var key in data.info) playerInfo[key] = data.info[key];
+      window.parent.postMessage({
+        source: 'karaoke-yt',
+        type: 'time',
+        videoId: videoId,
+        time: Number(playerInfo.currentTime) || 0,
+        duration: Number(playerInfo.duration) || 0,
+        state: typeof playerInfo.playerState === 'number' ? playerInfo.playerState : -1
+      }, '*');
+    } else if (data.event === 'onStateChange' && typeof data.info === 'number') {
+      window.parent.postMessage({ source: 'karaoke-yt', type: 'state', videoId: videoId, state: data.info }, '*');
+    }
+  });
+  window.addEventListener('message', function (event) {
+    var msg = event.data;
+    if (!msg || msg.source !== 'karaoke-host') return;
+    if (msg.type === 'refresh') listen();
+    else if (msg.type === 'command') {
+      if (msg.func === 'seekTo') send('seekTo', [Number(msg.time) || 0, true]);
+      else if (msg.func === 'playVideo' || msg.func === 'pauseVideo') send(msg.func, []);
+    }
+  });
+})();
+</script></body></html>`;
       res.writeHead(200, {
         'Content-Type': 'text/html; charset=utf-8',
         'Cache-Control': 'no-store',
         'Content-Security-Policy':
-          "default-src 'none'; style-src 'unsafe-inline'; frame-src https://www.youtube.com https://www.youtube-nocookie.com",
+          "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-src https://www.youtube.com https://www.youtube-nocookie.com",
       });
       res.end(html);
     });
@@ -201,6 +286,32 @@ referrerpolicy="strict-origin-when-cross-origin"></iframe></body></html>`;
   });
   return embedHostPromise;
 }
+
+/** Grab a small frame of the page area under the player, so the lyric preview can blur the live video into its background. */
+ipcMain.handle('embed:capture', async (event, rect) => {
+  const sender = event.sender;
+  if (!sender || sender.isDestroyed()) return { ok: false };
+  const width = Math.round(Number(rect?.width) || 0);
+  const height = Math.round(Number(rect?.height) || 0);
+  if (width < 16 || height < 9) return { ok: false };
+  const area = {
+    x: Math.max(0, Math.round(Number(rect?.x) || 0)),
+    y: Math.max(0, Math.round(Number(rect?.y) || 0)),
+    width,
+    height,
+  };
+  try {
+    const image = await sender.capturePage(area);
+    if (!image || image.isEmpty()) return { ok: false };
+    const size = image.getSize();
+    const outW = 96;
+    const outH = Math.max(1, Math.round((size.height / Math.max(1, size.width)) * outW));
+    const tiny = image.resize({ width: outW, height: outH, quality: 'good' });
+    return { ok: true, data: `data:image/jpeg;base64,${tiny.toJPEG(72).toString('base64')}` };
+  } catch (e) {
+    return { ok: false, error: e.message };
+  }
+});
 
 ipcMain.handle('embed:origin', async () => {
   try {
@@ -588,6 +699,94 @@ ipcMain.handle('ytdlp:reveal', async (_event, file) => {
     return { ok: false, error: e.message };
   }
 });
+
+/* --------------------------------------------------------------- lyrics */
+
+/** Hosts the lyrics search is allowed to call; nothing else leaves the app. */
+const LYRICS_HOSTS = new Set([
+  'unison.betterlyrics.org',
+  'unison.boidu.dev',
+  'api.betterlyrics.org',
+  'lyrics-api.binimum.org',
+  'lyrics-storage.binimum.org',
+  'lrc.red',
+  'lrclib.net',
+]);
+
+/** Fetch a lyrics URL in the main process (no CORS, honest User-Agent for LRCLIB). */
+function fetchLyricsText(url, redirects = 3) {
+  return new Promise((resolve) => {
+    let target;
+    try {
+      target = new URL(url);
+    } catch {
+      resolve({ ok: false, status: 0, text: '', error: 'Invalid lyrics URL.' });
+      return;
+    }
+    if (target.protocol !== 'https:' || !LYRICS_HOSTS.has(target.hostname)) {
+      resolve({ ok: false, status: 0, text: '', error: 'That lyrics host is not allowed.' });
+      return;
+    }
+    const req = https.get(
+      target,
+      {
+        headers: {
+          'User-Agent': `MuKaraMake/${app.getVersion()} (https://github.com/ripestarvn/Karaoke-Studio)`,
+          Accept: 'application/json, text/plain, application/xml, */*',
+          'Accept-Language': 'vi,en;q=0.8',
+        },
+      },
+      (res) => {
+        const status = res.statusCode || 0;
+        const location = res.headers.location;
+        if (status >= 300 && status < 400 && location && redirects > 0) {
+          res.resume();
+          let next;
+          try {
+            next = new URL(location, target).toString();
+          } catch {
+            next = '';
+          }
+          if (!next) resolve({ ok: false, status, text: '', error: 'Bad redirect from the lyrics host.' });
+          else resolve(fetchLyricsText(next, redirects - 1));
+          return;
+        }
+        let size = 0;
+        let body = '';
+        let done = false;
+        res.setEncoding('utf8');
+        res.on('data', (chunk) => {
+          if (done) return;
+          size += chunk.length;
+          if (size > 3 * 1024 * 1024) {
+            done = true;
+            req.destroy();
+            resolve({ ok: false, status, text: '', error: 'The lyrics response is too large.' });
+            return;
+          }
+          body += chunk;
+        });
+        res.on('end', () => {
+          if (done) return;
+          done = true;
+          resolve({ ok: status >= 200 && status < 300, status, text: body });
+        });
+        res.on('error', (err) => {
+          if (done) return;
+          done = true;
+          resolve({ ok: false, status, text: '', error: err.message });
+        });
+      },
+    );
+    req.setTimeout(15000, () => {
+      req.destroy();
+      resolve({ ok: false, status: 0, text: '', error: 'The lyrics service did not answer in time.' });
+    });
+    req.on('error', (err) => resolve({ ok: false, status: 0, text: '', error: err.message }));
+  });
+}
+
+ipcMain.handle('lyrics:fetch', (_event, url) => fetchLyricsText(String(url || '')));
 
 /* --------------------------------------------------------------- stems */
 
@@ -1054,6 +1253,318 @@ ipcMain.handle('stems:cancel', (_event, jobId) => {
   return { ok: !!job };
 });
 
+/* ------------------------------------------------------------ AI lyric sync */
+
+/**
+ * Automatic lyric sync: faster-whisper (the Whisper speech model, running on
+ * this PC) listens to the song and returns word-level timestamps. The engine
+ * is not bundled. The app looks for Subtitle Edit's Whisper tool
+ * (faster-whisper-xxl.exe), then for a faster-whisper command on PATH; the
+ * user can also point at the .exe once. Models are read from the engine's own
+ * _models folder and from the Hugging Face cache that faster-whisper uses.
+ */
+const AI_MODELS = [
+  { id: 'tiny', label: 'Tiny', size: '~75 MB' },
+  { id: 'base', label: 'Base', size: '~145 MB' },
+  { id: 'small', label: 'Small', size: '~480 MB' },
+  { id: 'medium', label: 'Medium', size: '~1.5 GB' },
+  { id: 'large-v3', label: 'Large v3', size: '~3.1 GB' },
+];
+
+const autoSyncSettingsFile = () => path.join(app.getPath('userData'), 'autosync.json');
+
+function readAutoSyncSettings() {
+  try {
+    return JSON.parse(fs.readFileSync(autoSyncSettingsFile(), 'utf8')) || {};
+  } catch {
+    return {};
+  }
+}
+
+function writeAutoSyncSettings(patch) {
+  try {
+    const next = { ...readAutoSyncSettings(), ...patch };
+    fs.mkdirSync(path.dirname(autoSyncSettingsFile()), { recursive: true });
+    fs.writeFileSync(autoSyncSettingsFile(), JSON.stringify(next, null, 2), 'utf8');
+  } catch {
+    /* a lost setting only costs one file dialog */
+  }
+}
+
+function purfviewWhisperDir() {
+  const roaming = process.env.APPDATA || path.join(process.env.USERPROFILE || os.homedir(), 'AppData', 'Roaming');
+  return path.join(roaming, 'Subtitle Edit', 'Whisper', 'Purfview-Whisper-Faster');
+}
+
+function findAutoSyncEngine() {
+  const saved = readAutoSyncSettings().engine;
+  if (saved && fs.existsSync(saved)) return saved;
+  const exe = process.platform === 'win32' ? 'faster-whisper-xxl.exe' : 'faster-whisper-xxl';
+  const local = path.join(purfviewWhisperDir(), exe);
+  if (fs.existsSync(local)) return local;
+  for (const name of ['faster-whisper-xxl', 'whisper-ctranslate2']) {
+    const found = findExecutable(name);
+    if (found) return found;
+  }
+  return '';
+}
+
+function hfHubDir() {
+  const home = process.env.USERPROFILE || os.homedir();
+  return path.join(home, '.cache', 'huggingface', 'hub');
+}
+
+function hasWhisperModel(dir) {
+  try {
+    return fs.statSync(path.join(dir, 'model.bin')).isFile();
+  } catch {
+    return false;
+  }
+}
+
+/** Where a model lives, or null when it must be downloaded first. */
+function findAutoSyncModel(engine, id) {
+  if (engine) {
+    const base = path.join(path.dirname(engine), '_models');
+    if (hasWhisperModel(path.join(base, `faster-whisper-${id}`))) return { dir: base, source: 'local' };
+  }
+  const hub = hfHubDir();
+  for (const org of ['Systran', 'mobiuslabsgmbh']) {
+    const snapshots = path.join(hub, `models--${org}--faster-whisper-${id}`, 'snapshots');
+    try {
+      if (!fs.existsSync(snapshots)) continue;
+      for (const rev of fs.readdirSync(snapshots)) {
+        if (hasWhisperModel(path.join(snapshots, rev))) return { dir: hub, source: 'cache' };
+      }
+    } catch {
+      /* unreadable cache folder */
+    }
+  }
+  return null;
+}
+
+function probeAutoSync() {
+  const engine = findAutoSyncEngine();
+  const models = AI_MODELS.map((m) => {
+    const found = findAutoSyncModel(engine, m.id);
+    return { id: m.id, label: m.label, size: m.size, installed: !!found, source: found ? found.source : '' };
+  });
+  return {
+    ok: !!engine,
+    engine,
+    engineName: engine ? path.basename(engine) : '',
+    models,
+    error: engine
+      ? ''
+      : 'No speech engine was found. Install Subtitle Edit (its Whisper tool, faster-whisper-xxl.exe) or choose the .exe here.',
+  };
+}
+
+ipcMain.handle('autosync:probe', () => probeAutoSync());
+
+ipcMain.handle('autosync:choose', async (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  const { canceled, filePaths } = await dialog.showOpenDialog(win, {
+    title: 'Select the speech engine (faster-whisper-xxl.exe)',
+    properties: ['openFile'],
+    filters: process.platform === 'win32' ? [{ name: 'Speech engine', extensions: ['exe'] }] : [],
+  });
+  if (canceled || !filePaths[0]) return { ok: false, canceled: true };
+  const file = filePaths[0];
+  if (!fs.existsSync(file)) return { ok: false, error: 'That file does not exist.' };
+  writeAutoSyncSettings({ engine: file });
+  return { ok: true, probe: probeAutoSync() };
+});
+
+const autoSyncJobs = new Map();
+let nextAutoSyncJobId = 1;
+
+/** Keep only the fields the lyric sync uses; the engine JSON holds more. */
+function normalizeWhisperResult(raw) {
+  const segments = [];
+  for (const seg of Array.isArray(raw?.segments) ? raw.segments : []) {
+    const start = Number(seg.start);
+    const end = Number(seg.end);
+    if (!Number.isFinite(start) || !Number.isFinite(end)) continue;
+    const words = [];
+    for (const w of Array.isArray(seg.words) ? seg.words : []) {
+      const ws = Number(w.start);
+      const we = Number(w.end);
+      const word = String(w.word ?? '');
+      if (!word || !Number.isFinite(ws) || !Number.isFinite(we)) continue;
+      words.push({ start: ws, end: we, word, probability: Number(w.probability) || 0 });
+    }
+    segments.push({ start, end, text: String(seg.text ?? ''), words });
+  }
+  return { language: String(raw?.language ?? ''), text: String(raw?.text ?? ''), segments };
+}
+
+ipcMain.handle('autosync:start', async (event, opts) => {
+  const engine = findAutoSyncEngine();
+  if (!engine || !fs.existsSync(engine)) {
+    return { ok: false, error: 'The speech engine was not found. Install Subtitle Edit (Whisper) or choose faster-whisper-xxl.exe.' };
+  }
+  const model = String(opts?.model || 'small');
+  if (!/^[a-z0-9._-]+$/i.test(model)) return { ok: false, error: 'Unknown speech model.' };
+  const language = String(opts?.language || 'vi');
+  if (language !== 'auto' && !/^[a-z]{2,3}$/i.test(language)) return { ok: false, error: 'Unknown language.' };
+
+  const dataUrl = String(opts?.audio || '');
+  const comma = dataUrl.indexOf(',');
+  if (comma < 0) return { ok: false, error: 'Load an audio track first.' };
+  const inputName = String(opts?.name || 'audio.mp3');
+  const ext = (path.extname(inputName) || '.mp3').replace(/[^.a-z0-9]/gi, '') || '.mp3';
+  const token = `karaoke-ai-${Date.now().toString(36)}`;
+  const tempFile = path.join(os.tmpdir(), `${token}${ext}`);
+  const outDir = path.join(os.tmpdir(), `${token}-out`);
+  try {
+    fs.mkdirSync(outDir, { recursive: true });
+    fs.writeFileSync(tempFile, Buffer.from(dataUrl.slice(comma + 1), 'base64'));
+  } catch (e) {
+    removeTemp(tempFile);
+    try {
+      fs.rmSync(outDir, { recursive: true, force: true });
+    } catch {
+      /* nothing to clean */
+    }
+    return { ok: false, error: `Cannot read that audio: ${e.message}` };
+  }
+
+  const found = findAutoSyncModel(engine, model);
+  const args = [
+    '-m', model,
+    // Without a known model folder the engine downloads the model to its own _models folder.
+    ...(found ? ['--model_dir', found.dir] : []),
+    ...(language !== 'auto' ? ['-l', language] : []),
+    '-f', 'json',
+    '-wt', 'True',
+    '--vad_filter', 'False',
+    '-o', outDir,
+    '-pp',
+    tempFile,
+  ];
+
+  const jobId = String(nextAutoSyncJobId++);
+  const job = { proc: null, canceled: false };
+  autoSyncJobs.set(jobId, job);
+  const send = (channel, payload) => {
+    if (!event.sender.isDestroyed()) event.sender.send(channel, payload);
+  };
+
+  void (async () => {
+    try {
+      const info = AI_MODELS.find((m) => m.id === model);
+      const label = info ? info.label : model;
+      send('autosync:progress', {
+        jobId,
+        percent: 1,
+        stage: found ? `Loading the ${label} speech model…` : `Downloading the ${label} speech model…`,
+      });
+      await new Promise((resolve, reject) => {
+        const proc = spawn(engine, args, { windowsHide: true, cwd: outDir });
+        job.proc = proc;
+        let stderr = '';
+        let lastPercent = 0;
+        const onLine = (line) => {
+          const text = stripAnsi(line).trim();
+          if (!text) return;
+          // Progress lines look like: " 46% |  90/195 | 00:49<<00:57 | 1.82 audio seconds/s".
+          const m = /^(\d{1,3})%\s*\|/.exec(text);
+          if (!m) return;
+          const percent = Math.max(2, Math.min(95, Math.round(Number(m[1]) * 0.94) + 1));
+          if (percent !== lastPercent) {
+            lastPercent = percent;
+            send('autosync:progress', { jobId, percent, stage: 'Listening to the audio…' });
+          }
+        };
+        const drain = (chunk, whole) => {
+          const parts = (whole + chunk.toString()).split(/[\r\n]+/);
+          const tail = parts.pop() || '';
+          if (tail.length < 4000) parts.forEach(onLine);
+          return tail;
+        };
+        let outTail = '';
+        let errTail = '';
+        proc.stdout.on('data', (chunk) => {
+          outTail = drain(chunk, outTail);
+        });
+        proc.stderr.on('data', (chunk) => {
+          errTail = drain(chunk, errTail);
+          stderr = (stderr + chunk.toString()).slice(-4000);
+        });
+        proc.on('error', (err) => {
+          job.proc = null;
+          reject(new Error(err.message));
+        });
+        proc.on('close', (code) => {
+          job.proc = null;
+          if (outTail) onLine(outTail);
+          if (errTail) onLine(errTail);
+          if (job.canceled) {
+            reject(Object.assign(new Error('Cancelled.'), { cancelled: true }));
+            return;
+          }
+          if (code === 0) resolve();
+          else {
+            const lastLine = stderr.trim().split(/\r?\n/).filter(Boolean).pop();
+            reject(new Error(lastLine || `The speech engine exited with code ${code}.`));
+          }
+        });
+      });
+
+      send('autosync:progress', { jobId, percent: 97, stage: 'Reading the result…' });
+      const produced = fs.readdirSync(outDir).filter((name) => /\.json$/i.test(name));
+      let result = { language: '', text: '', segments: [] };
+      for (const name of produced) {
+        try {
+          const parsed = normalizeWhisperResult(JSON.parse(fs.readFileSync(path.join(outDir, name), 'utf8')));
+          if (parsed.segments.length) {
+            result = parsed;
+            break;
+          }
+        } catch {
+          /* skip a broken output file */
+        }
+      }
+      if (!result.segments.length) throw new Error('The speech engine heard no words in this audio.');
+      send('autosync:done', { jobId, ok: true, model, result });
+    } catch (error) {
+      send('autosync:done', {
+        jobId,
+        ok: false,
+        canceled: !!(error && error.cancelled),
+        error: job.canceled ? 'AI sync cancelled.' : error.message || 'AI sync failed.',
+      });
+    } finally {
+      autoSyncJobs.delete(jobId);
+      removeTemp(tempFile);
+      try {
+        fs.rmSync(outDir, { recursive: true, force: true });
+      } catch {
+        /* already gone */
+      }
+    }
+  })();
+
+  return { ok: true, jobId };
+});
+
+ipcMain.handle('autosync:cancel', (_event, jobId) => {
+  const job = autoSyncJobs.get(String(jobId));
+  if (!job) return { ok: false };
+  job.canceled = true;
+  try {
+    if (job.proc && job.proc.pid && process.platform === 'win32') {
+      spawn('taskkill', ['/pid', String(job.proc.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+    } else {
+      job.proc?.kill();
+    }
+  } catch {
+    /* already exited */
+  }
+  return { ok: true };
+});
+
 ipcMain.handle('render:probe', () => {
   const binary = ffmpegPath();
   return binary ? { available: true, binary } : { available: false, reason: 'ffmpeg binary missing' };
@@ -1216,11 +1727,14 @@ ipcMain.handle('render:cancel', async (_event, jobId) => {
 
 /**
  * Save files live in a fixed folder under the app data, so they survive a
- * restart, a sleep and an app update. autosave.karaoke.json is the crash
- * recovery draft; every Ctrl+S also writes <title>.karaoke.json next to it.
+ * restart, a sleep and an app update. autosave.mukara is the crash recovery
+ * draft; every Ctrl+S also writes <title>.mukara next to it. The renderer
+ * writes both in the .mukara text format (src/lib/projectFile.ts), so they
+ * are not readable JSON. Older app versions used plain .karaoke.json names.
  */
 const savesDir = () => path.join(app.getPath('userData'), 'saves');
-const draftSaveFile = () => path.join(savesDir(), 'autosave.karaoke.json');
+const draftSaveFile = () => path.join(savesDir(), 'autosave.mukara');
+const legacyDraftSaveFile = () => path.join(savesDir(), 'autosave.karaoke.json');
 
 /** Write through a temp file, so a power cut never leaves half a save file. */
 async function writeAtomic(file, text) {
@@ -1240,18 +1754,23 @@ ipcMain.handle('save:writeDraft', async (_event, text) => {
 });
 
 ipcMain.handle('save:readDraft', async () => {
-  try {
-    return { ok: true, path: draftSaveFile(), text: await fs.promises.readFile(draftSaveFile(), 'utf8') };
-  } catch {
-    return { ok: false, path: draftSaveFile() };
+  for (const file of [draftSaveFile(), legacyDraftSaveFile()]) {
+    try {
+      return { ok: true, path: file, text: await fs.promises.readFile(file, 'utf8') };
+    } catch {
+      /* try the next one: drafts from older versions used autosave.karaoke.json */
+    }
   }
+  return { ok: false, path: draftSaveFile() };
 });
 
 ipcMain.handle('save:clearDraft', async () => {
-  try {
-    await fs.promises.unlink(draftSaveFile());
-  } catch {
-    /* no draft file: nothing to clear */
+  for (const file of [draftSaveFile(), legacyDraftSaveFile()]) {
+    try {
+      await fs.promises.unlink(file);
+    } catch {
+      /* no draft file: nothing to clear */
+    }
   }
   return { ok: true };
 });
@@ -1263,7 +1782,7 @@ ipcMain.handle('save:writeProject', async (_event, title, text) => {
         .replace(/[<>:"/\\|?*\u0000-\u001f]/g, '-')
         .trim()
         .slice(0, 80) || 'project';
-    const file = path.join(savesDir(), `${base}.karaoke.json`);
+    const file = path.join(savesDir(), `${base}.mukara`);
     await writeAtomic(file, String(text ?? ''));
     return { ok: true, path: file };
   } catch (e) {
@@ -1288,7 +1807,7 @@ function createWindow() {
     minWidth: 1120,
     minHeight: 720,
     backgroundColor: '#232326',
-    title: 'Karaoke Studio',
+    title: 'MuKaraMake',
     autoHideMenuBar: true,
     webPreferences: {
       contextIsolation: true,
@@ -1313,6 +1832,7 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
+  discordPresence = createDiscordPresence();
   // YouTube's embedded player refuses file:// pages with player error 153
   // because they send no HTTP Referer, and rejects a stamped Referer that does
   // not match the page origin (error 152). Only fill in a missing one; the
@@ -1335,4 +1855,8 @@ app.whenReady().then(() => {
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
+});
+
+app.on('before-quit', () => {
+  if (discordPresence) discordPresence.clear();
 });

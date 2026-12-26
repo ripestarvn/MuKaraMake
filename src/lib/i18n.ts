@@ -82,6 +82,9 @@ const VI: Record<string, string> = {
   'Keep after the line': 'Giữ sau dòng',
   'Default font': 'Phông mặc định',
   'Background colour': 'Màu nền',
+  'show the project cover': 'hiện ảnh bìa dự án',
+  'The cover appears on your Discord profile. When it is off, or the cover is an image from this computer, Discord shows the note icon of the app theme.':
+    'Ảnh bìa hiện trên hồ sơ Discord. Khi tắt, hoặc khi ảnh bìa là ảnh lấy từ máy này, Discord hiện ảnh nốt nhạc theo nền app.',
   'show the channel card': 'hiện bảng kênh',
   'show the pitch guide of the vocal channel': 'hiện dải cao độ của kênh hát',
   'Both overlays are drawn into the video when you render, and can be switched off at any time.':
@@ -120,6 +123,9 @@ const VI: Record<string, string> = {
   Tools: 'Công cụ',
   Help: 'Trợ giúp',
   Language: 'Ngôn ngữ',
+  Theme: 'Giao diện',
+  Dark: 'Tối',
+  Light: 'Sáng',
 
   // File menu
   'Welcome / My projects': 'Trang chủ / Dự án của tôi',
@@ -168,13 +174,14 @@ const VI: Record<string, string> = {
   // Tools menu
   'Line tap sync': 'Bắt nhịp theo dòng',
   'Word tap sync': 'Bắt nhịp theo âm tiết',
+  'AI auto sync lyrics…': 'AI đồng bộ lời tự động…',
   'Separate vocals / instrumental…': 'Tách giọng / nhạc nền…',
   'Paste lyrics…': 'Dán lời…',
   'Generate syllables for selection': 'Tạo âm tiết cho phần chọn',
 
   // Help menu
   'Keyboard shortcuts': 'Phím tắt',
-  'About Karaoke Studio': 'Giới thiệu Karaoke Studio',
+  'About MuKaraMake': 'Giới thiệu MuKaraMake',
 
   // Transport
   Stop: 'Dừng',
@@ -231,6 +238,19 @@ const VI: Record<string, string> = {
   Shared: 'Chung',
   'Back to one shared position': 'Về một vị trí chung',
   shared: 'chung',
+  'Quick looks': 'Kiểu nhanh',
+  Apply: 'Áp dụng',
+  'Neon pink + green': 'Neon hồng + xanh lá',
+  'Bold upright, green outline, pink glow. Row 1 left, row 2 indented.':
+    'Đứng, đậm, viền xanh lá, quầng hồng tím. Hàng 1 bên trái, hàng 2 thụt vào.',
+  'Pastel blue + pink': 'Pastel xanh + hồng',
+  'Bold italic, blue row and pink row, soft glow in the row colour.':
+    'Nghiêng, đậm, hàng xanh và hàng hồng, quầng sáng cùng màu hàng.',
+  Italic: 'Nghiêng',
+  'italic text': 'chữ nghiêng',
+  'Outline color': 'Màu viền',
+  'Glow color': 'Màu quầng sáng',
+  'Glow (neon outline)': 'Quầng sáng (viền neon)',
   '× font': '× cỡ chữ',
   Font: 'Phông chữ',
   Family: 'Tên phông',
@@ -284,7 +304,7 @@ const VI: Record<string, string> = {
   'Start from an empty timeline': 'Bắt đầu với dòng thời gian trống',
   'Search, preview and download audio or video': 'Tìm, xem trước và tải âm thanh hoặc video',
   'Use a clip as the background': 'Dùng đoạn phim làm nền',
-  'A .karaoke.json saved anywhere': 'Tệp .karaoke.json đã lưu ở bất kỳ đâu',
+  'A .mukara project file saved anywhere': 'Tệp dự án .mukara đã lưu ở bất kỳ đâu',
   'Make synced karaoke lyrics from any song — on this computer, offline.':
     'Tạo lời karaoke khớp nhạc cho mọi bài hát — ngay trên máy này, không cần mạng.',
   Projects: 'Dự án',
@@ -301,6 +321,24 @@ const VI: Record<string, string> = {
     'Không có gì bị tải lên: âm thanh, video và lời nằm trên máy này. Trong bản desktop, video tải từ YouTube được lưu vào thư mục Downloads.',
   'Projects are stored on this computer. Saved projects keep their audio and background embedded, so they reopen fully offline.':
     'Dự án được lưu trên máy này. Bản đã lưu giữ cả âm thanh và nền nên mở lại được khi không có mạng.',
+
+  // Welcome home screen: bubble, clock and project covers
+  'Come back': 'Quay lại',
+  'Check update': 'Kiểm tra cập nhật',
+  Github: 'Github',
+  'Checking…': 'Đang kiểm tra…',
+  'Checking for updates…': 'Đang kiểm tra cập nhật…',
+  'Change cover': 'Đổi ảnh bìa',
+  'Cover picture': 'Ảnh bìa',
+  'Paste a YouTube link to take the video cover, or pick an image file on this computer.':
+    'Dán liên kết YouTube để lấy ảnh bìa video, hoặc chọn tệp ảnh trên máy này.',
+  'Use YouTube cover': 'Lấy ảnh bìa YouTube',
+  'Choose image file…': 'Chọn tệp ảnh…',
+  'Use default cover': 'Dùng ảnh bìa mặc định',
+  'That link is not a YouTube video.': 'Liên kết đó không phải video YouTube.',
+  'Cover updated.': 'Đã đổi ảnh bìa.',
+  'Could not update the cover.': 'Không đổi được ảnh bìa.',
+  'That saved project is gone.': 'Dự án đã lưu đó không còn nữa.',
 
   // Dialogs and shared buttons
   'Paste lyrics': 'Dán lời',
@@ -344,6 +382,42 @@ const VI: Record<string, string> = {
   'Use as background video': 'Dùng làm video nền',
   'Pick a result to preview and download it.': 'Chọn một kết quả để xem trước và tải.',
 
+  // Community lyrics (YouTube dialog)
+  'Community synced lyrics': 'Lời đồng bộ từ cộng đồng',
+  'Song or artist to look up…': 'Tên bài hoặc ca sĩ cần tìm…',
+  'Find lyrics': 'Tìm lời',
+  'Searching lyrics…': 'Đang tìm lời…',
+  'Preview ▸': 'Xem trước ▸',
+  'Syllable sync': 'Khớp âm tiết',
+  'Word sync': 'Khớp từng từ',
+  'Line sync': 'Khớp từng dòng',
+  'Plain text': 'Chữ thường (chưa khớp)',
+  'Optional: get community synced lyrics for this video from Unison, Better Lyrics, BiniLyrics or LRCLIB, preview them over the YouTube player and import them into the project.':
+    'Tùy chọn: lấy lời đồng bộ từ cộng đồng cho video này từ Unison, Better Lyrics, BiniLyrics hoặc LRCLIB, xem trước trên trình phát YouTube rồi nhập vào dự án.',
+  'Pick at least one lyrics source.': 'Chọn ít nhất một nguồn lời.',
+  'No lyrics found. Edit the song / artist text and try again.':
+    'Không tìm thấy lời. Sửa tên bài / ca sĩ rồi thử lại.',
+  'Lyrics search failed.': 'Tìm lời thất bại.',
+  'That source did not return lyrics text.': 'Nguồn đó không trả về nội dung lời.',
+  'Could not read the lyrics in that result.': 'Không đọc được lời trong kết quả đó.',
+  'Could not load those lyrics.': 'Không tải được lời đó.',
+  '← Browse YouTube': '← Duyệt YouTube',
+  'Use these lyrics': 'Dùng lời này',
+  'Importing…': 'Đang nhập…',
+  'Loading lyrics…': 'Đang tải lời…',
+  'No lyrics to preview.': 'Không có lời để xem trước.',
+  'Jump to this line': 'Nhảy tới dòng này',
+  Play: 'Phát',
+  Pause: 'Tạm dừng',
+  'Lyrics from': 'Lời từ',
+  '· submitted by': '· gửi bởi',
+  'Preview layout': 'Bố cục xem trước',
+  'Video + lyrics': 'Video + lời',
+  Subtitles: 'Phụ đề',
+  'Music player': 'Trình phát nhạc',
+  Resolution: 'Độ phân giải',
+  Auto: 'Tự động',
+
   // Timeline toolbar
   Timeline: 'Dòng thời gian',
   'Zoom out': 'Thu nhỏ',
@@ -367,6 +441,54 @@ const VI: Record<string, string> = {
   'Drag blocks to retime · edges to trim · wheel to zoom':
     'Kéo khối để đổi thời gian · kéo mép để cắt · lăn chuột để phóng',
 
+  // AI auto sync
+  'AI auto sync lyrics': 'AI đồng bộ lời tự động',
+  'AI lyric sync works in the desktop app, where it can run the speech engine on this machine.':
+    'AI đồng bộ lời chỉ chạy trong bản desktop, nơi có thể chạy bộ nhận dạng giọng nói ngay trên máy này.',
+  'Load an audio track first, then come back to sync the lyrics.':
+    'Hãy nạp một bản nhạc trước rồi quay lại đồng bộ lời.',
+  'Paste lyrics to sync': 'Dán lời có sẵn để đồng bộ',
+  'Audio → text': 'Chuyển âm thanh thành lời',
+  'Paste the lyrics, one line per row. The AI listens to the audio and puts every word on its time.':
+    'Dán lời, mỗi hàng một dòng. AI nghe âm thanh và đặt thời gian cho từng từ.',
+  'The AI listens to the audio and writes the timed lyrics for you. Use it when you have no lyrics text yet.':
+    'AI nghe âm thanh và tự viết lời kèm thời gian. Dùng khi bạn chưa có lời.',
+  'Speech engine:': 'Bộ nhận dạng giọng nói:',
+  'No speech engine was found. Install Subtitle Edit (its Whisper tool, faster-whisper-xxl.exe) or choose the .exe here.':
+    'Không tìm thấy bộ nhận dạng giọng nói. Hãy cài Subtitle Edit (công cụ Whisper, faster-whisper-xxl.exe) hoặc chọn tệp .exe tại đây.',
+  Model: 'Mô hình',
+  installed: 'đã cài',
+  download: 'tải về',
+  'Choose engine…': 'Chọn bộ nhận dạng…',
+  'Models marked “download” are fetched on first use (an internet connection is needed). Vietnamese is the default language.':
+    'Mô hình ghi “tải về” sẽ được tải trong lần dùng đầu (cần mạng). Ngôn ngữ mặc định là tiếng Việt.',
+  'The track stays on this computer: the speech model runs locally. The result replaces the lyrics in this project.':
+    'Bản nhạc vẫn nằm trên máy này: mô hình giọng nói chạy cục bộ. Kết quả sẽ thay thế lời hiện tại của dự án.',
+  'Auto detect': 'Tự nhận diện ngôn ngữ',
+  'Sync lyrics with AI': 'Đồng bộ lời bằng AI',
+  'Transcribe with AI': 'Chuyển âm thanh thành lời bằng AI',
+  'Sync result': 'Kết quả đồng bộ',
+  Transcription: 'Lời nhận dạng được',
+  'AI can mishear words. Check the timing after applying and fix any wrong line by hand.':
+    'AI có thể nghe nhầm từ. Hãy kiểm tra thời gian sau khi áp dụng và sửa tay dòng nào sai.',
+  'Apply to project': 'Áp dụng vào dự án',
+  'Nothing to sync yet. Paste the lyrics first.': 'Chưa có lời để đồng bộ. Hãy dán lời trước.',
+  'AI could not match any lyric word to the audio. Check that the audio matches the lyrics, or use Audio → text instead.':
+    'AI không khớp được từ nào trong lời với âm thanh. Hãy kiểm tra nhạc và lời có cùng bài không, hoặc dùng Chuyển âm thanh thành lời.',
+  'The AI did not hear any words in this audio.': 'AI không nghe được từ nào trong âm thanh này.',
+  'The speech engine heard no words in this audio.': 'Bộ nhận dạng không nghe được từ nào trong âm thanh này.',
+  'Could not start the AI sync.': 'Không bắt đầu được đồng bộ bằng AI.',
+  'AI sync failed.': 'Đồng bộ bằng AI thất bại.',
+  'AI sync cancelled.': 'Đã huỷ đồng bộ bằng AI.',
+  'The AI result could not be read.': 'Không đọc được kết quả của AI.',
+  'The speech engine was not found. Install Subtitle Edit (Whisper) or choose faster-whisper-xxl.exe.':
+    'Không tìm thấy bộ nhận dạng giọng nói. Hãy cài Subtitle Edit (Whisper) hoặc chọn faster-whisper-xxl.exe.',
+  'Unknown speech model.': 'Mô hình giọng nói không hợp lệ.',
+  'Unknown language.': 'Ngôn ngữ không hợp lệ.',
+  'Load an audio track first.': 'Hãy nạp một bản nhạc trước.',
+  'Listening to the audio…': 'Đang nghe âm thanh…',
+  'Reading the result…': 'Đang đọc kết quả…',
+
   // Preview stage
   'Import lyrics to get started': 'Nhập lời để bắt đầu',
   'File → Import Lyrics (SRT / LRC / TTML / TXT) or paste them':
@@ -376,6 +498,15 @@ const VI: Record<string, string> = {
 /** Phrases that carry numbers, so a plain lookup would never match. */
 const RULES: { test: RegExp; out: string }[] = [
   { test: /^Lyrics \((\d+)\)$/, out: 'Lời bài hát ($1)' },
+  { test: /^Loading the (.+) speech model…$/, out: 'Đang nạp mô hình giọng nói $1…' },
+  { test: /^Downloading the (.+) speech model…$/, out: 'Đang tải mô hình giọng nói $1…' },
+  { test: /^(\d+) lines · (\d+) syllables$/, out: '$1 dòng · $2 âm tiết' },
+  { test: /^matched (\d+)\/(\d+) words \((\d+)%\)$/, out: 'khớp $1/$2 từ ($3%)' },
+  {
+    test: /^AI synced (\d+) lines — check the timing and fine-tune if needed\.$/,
+    out: 'AI đã đồng bộ $1 dòng — hãy kiểm tra thời gian và chỉnh lại nếu cần.',
+  },
+  { test: /^The speech engine exited with code (\d+)\.$/, out: 'Bộ nhận dạng giọng nói dừng với mã $1.' },
   { test: /^Row (\d+)$/, out: 'Hàng $1' },
   { test: /^(\d+)×(\d+) \(custom\)$/, out: '$1×$2 (tuỳ chỉnh)' },
   {
@@ -384,6 +515,13 @@ const RULES: { test: RegExp; out: string }[] = [
   },
   { test: /^Ch (\d+) · (.*) \((\d+) notes\)$/, out: 'Kênh $1 · $2 ($3 nốt)' },
   { test: /^today (.+)$/, out: 'hôm nay $1' },
+  { test: /^(.+): (\d+) results?$/, out: '$1: $2 kết quả' },
+  { test: /^(.+): No match$/, out: '$1: không có kết quả' },
+  { test: /^(.+) · Syllable sync$/, out: '$1 · Khớp âm tiết' },
+  { test: /^(.+) · Word sync$/, out: '$1 · Khớp từng từ' },
+  { test: /^(.+) · Line sync$/, out: '$1 · Khớp từng dòng' },
+  { test: /^(.+) · Plain text$/, out: '$1 · Chữ thường (chưa khớp)' },
+  { test: /^Imported (\d+) lines from (.+)\.$/, out: 'Đã nhập $1 dòng từ $2.' },
   { test: /^Line moved to lyric row (\d)\.$/, out: 'Đã chuyển dòng sang hàng lời $1.' },
   {
     test: /^Saved “(.+)” to My projects and to a save file\.$/,
@@ -391,6 +529,19 @@ const RULES: { test: RegExp; out: string }[] = [
   },
   { test: /^Saved “(.+)” to My projects\.$/, out: 'Đã lưu “$1” vào Dự án của tôi.' },
   { test: /^Saved “(.+)” to a save file\.$/, out: 'Đã lưu “$1” vào một tệp lưu.' },
+  {
+    test: /^You are using the latest version \((.+)\)\.$/,
+    out: 'Bạn đang dùng phiên bản mới nhất ($1).',
+  },
+  {
+    test: /^New version (.+) is available — opening the download page\.$/,
+    out: 'Đã có phiên bản mới $1 — đang mở trang tải về.',
+  },
+  {
+    test: /^Could not check for updates: GitHub has no release yet$/,
+    out: 'Không kiểm tra được cập nhật: GitHub chưa có bản phát hành nào.',
+  },
+  { test: /^Could not check for updates: (.+)$/, out: 'Không kiểm tra được cập nhật: $1.' },
 ];
 
 function lookup(core: string): string | null {

@@ -26,6 +26,10 @@ export interface LibraryMeta {
   audioName: string;
   backgroundName: string;
   duration: number;
+  /** Cover picture: an image data URL or a YouTube thumbnail URL; empty = app icon. */
+  cover?: string;
+  /** Singer or YouTube channel shown under the title. */
+  artist?: string;
 }
 
 export interface LibraryEntry extends LibraryMeta {

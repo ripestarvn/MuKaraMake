@@ -41,6 +41,85 @@ const PRESETS: { label: string; w: number; h: number }[] = [
   { label: 'Vertical 1080×1920', w: 1080, h: 1920 },
 ];
 
+/**
+ * Ready-made text looks taken from reference karaoke videos: two staggered rows,
+ * white text, a coloured outline for each row and a soft glow around it.
+ */
+const LOOKS: { id: string; label: string; hint: string; patch: (s: Style) => Partial<Style> }[] = [
+  {
+    id: 'neon',
+    label: 'Neon pink + green',
+    hint: 'Bold upright, green outline, pink glow. Row 1 left, row 2 indented.',
+    patch: (s) => {
+      const k = s.width / 1920;
+      return {
+        fontWeight: 700,
+        italic: false,
+        fontSize: Math.max(14, Math.round(60 * k)),
+        baseColor: '#ffffff',
+        baseFill: 'solid',
+        highlightColor: '#ff3d9c',
+        highlightFill: 'solid',
+        strokeEnabled: true,
+        strokeColor: '#45e06b',
+        strokeWidth: Math.max(1, Math.round(3.5 * k * 2) / 2),
+        shadowEnabled: false,
+        glowEnabled: true,
+        glowColor: '#ff3df0',
+        glowBlur: Math.round(16 * k),
+        showNext: true,
+        rows: [
+          { align: 'left', x: Math.round(s.width * 0.17), y: Math.round(s.height * 0.78) },
+          { align: 'left', x: Math.round(s.width * 0.43), y: Math.round(s.height * 0.89) },
+        ],
+      };
+    },
+  },
+  {
+    id: 'pastel',
+    label: 'Pastel blue + pink',
+    hint: 'Bold italic, blue row and pink row, soft glow in the row colour.',
+    patch: (s) => {
+      const k = s.width / 1920;
+      return {
+        fontWeight: 700,
+        italic: true,
+        fontSize: Math.max(14, Math.round(64 * k)),
+        baseColor: '#ffffff',
+        baseFill: 'solid',
+        highlightColor: '#d9d2ff',
+        highlightFill: 'solid',
+        strokeEnabled: true,
+        strokeColor: '#8c9bff',
+        strokeWidth: Math.max(1, Math.round(3 * k * 2) / 2),
+        shadowEnabled: false,
+        glowEnabled: true,
+        glowColor: '#8c9bff',
+        glowBlur: Math.round(14 * k),
+        showNext: true,
+        rows: [
+          {
+            align: 'left',
+            x: Math.round(s.width * 0.062),
+            y: Math.round(s.height * 0.71),
+            strokeColor: '#8c9bff',
+            glowColor: '#8c9bff',
+            highlightColor: '#b3bcff',
+          },
+          {
+            align: 'left',
+            x: Math.round(s.width * 0.42),
+            y: Math.round(s.height * 0.855),
+            strokeColor: '#ff7bd5',
+            glowColor: '#ff7bd5',
+            highlightColor: '#ff9ee0',
+          },
+        ],
+      };
+    },
+  },
+];
+
 function Num({
   value,
   onChange,
@@ -139,6 +218,20 @@ export const Inspector = memo(function Inspector({ project, onStyle, onMuteChann
       <div className="inspector-body">
         {tab === 'basic' && (
           <>
+            <details className="group" open>
+              <summary>Quick looks</summary>
+              {LOOKS.map((look) => (
+                <div key={look.id} className="row-group">
+                  <Row label={look.label}>
+                    <button type="button" className="mini" onClick={() => onStyle(look.patch(s))}>
+                      Apply
+                    </button>
+                  </Row>
+                  <div className="muted">{look.hint}</div>
+                </div>
+              ))}
+            </details>
+
             <details className="group" open>
               <summary>Screen</summary>
               <Row label="Preset">
@@ -284,12 +377,38 @@ export const Inspector = memo(function Inspector({ project, onStyle, onMuteChann
                       />
                       <span className="unit">{place.highlightColor ?? 'shared'}</span>
                     </Row>
-                    {(place.baseColor || place.highlightColor) && (
+                    <Row label="Outline color">
+                      <input
+                        type="color"
+                        value={place.strokeColor ?? s.strokeColor}
+                        onChange={(e) => setRow(i, { strokeColor: e.target.value })}
+                      />
+                      <span className="unit">{place.strokeColor ?? 'shared'}</span>
+                    </Row>
+                    <Row label="Glow color">
+                      <input
+                        type="color"
+                        value={place.glowColor ?? s.glowColor}
+                        onChange={(e) => setRow(i, { glowColor: e.target.value })}
+                      />
+                      <span className="unit">{place.glowColor ?? 'shared'}</span>
+                    </Row>
+                    {(place.baseColor ||
+                      place.highlightColor ||
+                      place.strokeColor ||
+                      place.glowColor) && (
                       <Row label="Colours">
                         <button
                           type="button"
                           className="mini"
-                          onClick={() => setRow(i, { baseColor: undefined, highlightColor: undefined })}
+                          onClick={() =>
+                            setRow(i, {
+                              baseColor: undefined,
+                              highlightColor: undefined,
+                              strokeColor: undefined,
+                              glowColor: undefined,
+                            })
+                          }
                         >
                           Use shared colours
                         </button>
@@ -361,6 +480,16 @@ export const Inspector = memo(function Inspector({ project, onStyle, onMuteChann
                   <option value={800}>Extra bold</option>
                   <option value={900}>Black</option>
                 </select>
+              </Row>
+              <Row label="Italic">
+                <label className="chk">
+                  <input
+                    type="checkbox"
+                    checked={!!s.italic}
+                    onChange={(e) => onStyle({ italic: e.target.checked })}
+                  />
+                  italic text
+                </label>
               </Row>
               <Row label="Tracking">
                 <input
@@ -487,6 +616,36 @@ export const Inspector = memo(function Inspector({ project, onStyle, onMuteChann
               </Row>
               <Row label="Offset Y">
                 <Num value={s.shadowOffsetY} onChange={(v) => onStyle({ shadowOffsetY: v })} />
+              </Row>
+            </details>
+
+            <details className="group">
+              <summary>Glow (neon outline)</summary>
+              <Row label="Enabled">
+                <input
+                  type="checkbox"
+                  checked={s.glowEnabled}
+                  onChange={(e) => onStyle({ glowEnabled: e.target.checked })}
+                />
+              </Row>
+              <Row label="Color">
+                <input
+                  type="color"
+                  value={s.glowColor}
+                  onChange={(e) => onStyle({ glowColor: e.target.value })}
+                />
+                <span className="unit">{s.glowColor}</span>
+              </Row>
+              <Row label="Size">
+                <input
+                  type="range"
+                  min={0}
+                  max={60}
+                  step={1}
+                  value={s.glowBlur}
+                  onChange={(e) => onStyle({ glowBlur: Number(e.target.value) })}
+                />
+                <span className="unit">{s.glowBlur}px</span>
               </Row>
             </details>
           </>

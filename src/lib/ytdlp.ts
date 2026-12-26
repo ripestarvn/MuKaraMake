@@ -9,6 +9,41 @@ export interface YtEntry {
   thumbnail: string;
 }
 
+/** Video a downloaded file or its lyrics came from, for the project title, artist and cover. */
+export interface YtSource {
+  id: string;
+  title: string;
+  channel: string;
+  thumbnail: string;
+}
+
+/** Highest-resolution cover of a YouTube video, used as the project cover. */
+export function youtubeCoverUrl(id: string): string {
+  return `https://i.ytimg.com/vi/${id}/maxresdefault.jpg`;
+}
+
+/** Smaller copy to try when the maxresdefault cover does not exist; empty otherwise. */
+export function youtubeCoverFallback(url: string): string {
+  return url.includes('maxresdefault') ? url.replace('maxresdefault', 'mqdefault') : '';
+}
+
+/** Read the video id from a youtube.com / youtu.be link, or a bare 11-character id. */
+export function youtubeIdFromText(text: string): string | null {
+  const value = text.trim();
+  if (!value) return null;
+  if (/^[A-Za-z0-9_-]{11}$/.test(value)) return value;
+  const patterns = [
+    /(?:youtube\.com|youtube-nocookie\.com)\/watch\?[^#]*\bv=([A-Za-z0-9_-]{11})/,
+    /youtu\.be\/([A-Za-z0-9_-]{11})/,
+    /(?:youtube\.com|youtube-nocookie\.com)\/(?:embed|shorts|live|v)\/([A-Za-z0-9_-]{11})/,
+  ];
+  for (const re of patterns) {
+    const m = value.match(re);
+    if (m) return m[1];
+  }
+  return null;
+}
+
 export interface YtProbe {
   available: boolean;
   binary: string;
@@ -42,6 +77,13 @@ interface YtdlpBridge {
   probe: () => Promise<YtProbe>;
   /** Loopback origin whose page can embed the YouTube player (null in a browser). */
   embedOrigin: () => Promise<{ ok: boolean; origin?: string; error?: string }>;
+  /** Low-resolution JPEG of the page area under the player, for the blurred preview background. */
+  capture: (rect: {
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  }) => Promise<{ ok: boolean; data?: string; error?: string }>;
   choose: () => Promise<{ ok: boolean; binary?: string; canceled?: boolean }>;
   search: (options: { query: string; count?: number }) => Promise<{ ok: boolean; items?: YtEntry[]; error?: string }>;
   download: (options: YtDownloadOptions) => Promise<{ ok: boolean; jobId?: string; error?: string }>;

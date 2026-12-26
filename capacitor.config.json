@@ -1,6 +1,6 @@
 {
   "appId": "com.karaokestudio.app",
-  "appName": "Karaoke Studio",
+  "appName": "MuKaraMake",
   "webDir": "dist",
   "android": {
     "backgroundColor": "#232326"
