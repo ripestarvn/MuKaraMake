@@ -41,10 +41,15 @@ import {
   saveProjectCopy,
   type AutosaveDraft,
 } from './lib/autosave';
+import { decodeProjectText, encodeProjectText, PROJECT_EXT } from './lib/projectFile';
 import { applyLanguage, setLang, t, useLang } from './lib/i18n';
+import { APP_VERSION, checkForUpdate, GITHUB_URL } from './lib/updates';
+import { presenceForProject, updatePresence } from './lib/presence';
+import { youtubeCoverUrl, type YtSource } from './lib/ytdlp';
 import { Welcome } from './components/Welcome';
 import { YouTubeDialog } from './components/YouTubeDialog';
 import { StemDialog } from './components/StemDialog';
+import { AutoSyncDialog } from './components/AutoSyncDialog';
 import { SettingsDialog } from './components/SettingsDialog';
 import { SongInfoDialog } from './components/SongInfoDialog';
 import { ExportVideoDialog, type ExportChoice } from './components/ExportVideoDialog';
@@ -215,6 +220,8 @@ export default function App() {
   const [ytOpen, setYtOpen] = useState(false);
   /** Vocal / instrumental separation dialog. */
   const [stemOpen, setStemOpen] = useState(false);
+  /** AI lyric sync dialog: listen to the audio and time the lyrics. */
+  const [autoSyncOpen, setAutoSyncOpen] = useState(false);
   /** One dialog for language, fonts, colours, lyric timing and MIDI options. */
   const [settingsOpen, setSettingsOpen] = useState(false);
   /** Song info card and structure editor. */
@@ -238,6 +245,11 @@ export default function App() {
   useEffect(() => {
     applyLanguage();
   }, [lang]);
+
+  // The white interface only swaps the colour tokens on the page root.
+  useEffect(() => {
+    document.documentElement.dataset.theme = settings.theme;
+  }, [settings.theme]);
 
   const engine = useMemo(() => new AudioEngine(), []);
   const linesRef = useRef(project.lines);
@@ -487,6 +499,37 @@ export default function App() {
     void clearDraft();
     return true;
   }, [draft]);
+
+  /* ---------------------------------------------------- discord presence */
+
+  // The Discord profile shows the app, the project name and the play time.
+  useEffect(() => {
+    updatePresence(
+      presenceForProject({
+        welcome,
+        title: project.songInfo?.title || '',
+        artist: project.songInfo?.artist || '',
+        projectName: project.title,
+        playing,
+        position: engine.currentTime,
+        duration: engine.duration,
+        cover: project.cover || project.songInfo?.cover,
+        theme: settings.theme,
+        showCover: settings.discordCover,
+      }),
+    );
+  }, [
+    welcome,
+    playing,
+    project.title,
+    project.songInfo?.title,
+    project.songInfo?.artist,
+    project.cover,
+    project.songInfo?.cover,
+    settings.theme,
+    settings.discordCover,
+    engine,
+  ]);
 
   /* --------------------------------------------------------------- clock */
 
@@ -938,7 +981,7 @@ export default function App() {
 
   /* -------------------------------------------------------------- project */
 
-  /** Project plus embedded media, as written to every .karaoke.json file. */
+  /** Project plus embedded media, as written to every .mukara project file. */
   const projectFileText = useCallback(
     () =>
       JSON.stringify(
@@ -959,7 +1002,11 @@ export default function App() {
   );
 
   const exportProjectFile = useCallback(() => {
-    downloadText(projectFileText(), `${safeName(projectRef.current.title)}.karaoke.json`, 'application/json');
+    downloadText(
+      encodeProjectText(projectFileText()),
+      `${safeName(projectRef.current.title)}.${PROJECT_EXT}`,
+      'text/plain',
+    );
     notify('Project file saved to your downloads.');
   }, [projectFileText, notify]);
 
@@ -982,6 +1029,8 @@ export default function App() {
       audioName,
       backgroundName: background.kind === 'none' ? '' : background.name,
       duration: engine.duration || 0,
+      artist: p.artist || p.songInfo?.artist || '',
+      cover: p.cover || p.songInfo?.cover || '',
       project: p,
       audio: audioDataRef.current ? { data: audioDataRef.current, name: audioName } : null,
       background:
@@ -991,7 +1040,7 @@ export default function App() {
     };
     // Keep a real file too, so the work survives a restart even if browser
     // storage is cleared, and even when that storage is already full.
-    const file = await saveProjectCopy(entry.title, projectFileText());
+    const file = await saveProjectCopy(entry.title, encodeProjectText(projectFileText()));
     const ok = await saveProjectToLibrary(entry);
     if (ok || file) {
       setDocId(id);
@@ -1070,6 +1119,8 @@ export default function App() {
           style: { ...DEFAULT_STYLE, ...(raw.style || {}) },
           kas: raw.kas,
           midi,
+          cover: typeof raw.cover === 'string' ? raw.cover : undefined,
+          artist: typeof raw.artist === 'string' ? raw.artist : undefined,
         });
         setSelectedId(null);
         engine.pause();
@@ -1108,7 +1159,7 @@ export default function App() {
       if (!settleDraft()) return;
       setBusyLabel('Opening project…');
       try {
-        const raw = JSON.parse(await file.text()) as Project & {
+        const raw = JSON.parse(decodeProjectText(await file.text())) as Project & {
           _media?: {
             audio?: string | null;
             audioName?: string;
@@ -1122,7 +1173,7 @@ export default function App() {
         setWelcome(false);
         notify('Project loaded.');
       } catch {
-        notify('That file is not a valid Karaoke Studio project.');
+        notify('That file is not a valid MuKaraMake project.');
       } finally {
         setBusyLabel('');
       }
@@ -1175,6 +1226,52 @@ export default function App() {
     },
     [docId, refreshLibrary, notify],
   );
+
+  /** Change the cover of a saved project card (image data URL, YouTube cover, or '' = app icon). */
+  const changeProjectCover = useCallback(
+    async (id: string, cover: string) => {
+      const entry = await loadLibraryProject(id);
+      if (!entry) {
+        notify('That saved project is gone.');
+        refreshLibrary();
+        return;
+      }
+      const ok = await saveProjectToLibrary({ ...entry, cover });
+      if (docId === id) setProject((p) => ({ ...p, cover }));
+      refreshLibrary();
+      notify(ok ? 'Cover updated.' : 'Could not update the cover.');
+    },
+    [docId, refreshLibrary, notify],
+  );
+
+  const checkUpdates = useCallback(async () => {
+    setBusyLabel('Checking for updates…');
+    const result = await checkForUpdate();
+    setBusyLabel('');
+    if (!result.ok) {
+      notify(`Could not check for updates: ${result.error || 'unknown error'}`);
+    } else if (result.newer) {
+      notify(`New version ${result.version} is available — opening the download page.`);
+      window.open(result.url || GITHUB_URL, '_blank', 'noopener,noreferrer');
+    } else {
+      notify(`You are using the latest version (${APP_VERSION}).`);
+    }
+  }, [notify]);
+
+  const openGithub = useCallback(() => {
+    window.open(GITHUB_URL, '_blank', 'noopener,noreferrer');
+  }, []);
+
+  /** A YouTube item gives the project its cover and artist when it has none yet. */
+  const applyYoutubeSource = useCallback((source?: YtSource) => {
+    if (!source) return;
+    setProject((p) => ({
+      ...p,
+      title: p.title === 'Untitled' && source.title ? source.title : p.title,
+      artist: p.artist || source.channel || '',
+      cover: p.cover || youtubeCoverUrl(source.id),
+    }));
+  }, []);
 
   const newProject = useCallback(() => {
     if (projectRef.current.lines.length && !window.confirm('Discard the current project?')) return;
@@ -1467,6 +1564,8 @@ export default function App() {
           { label: `${tapMode === 'line' ? '✓ ' : ''}Line tap sync`, onClick: () => setTapMode(tapMode === 'line' ? 'off' : 'line') },
           { label: `${tapMode === 'word' ? '✓ ' : ''}Word tap sync`, onClick: () => setTapMode(tapMode === 'word' ? 'off' : 'word') },
           { sep: true },
+          { label: 'AI auto sync lyrics…', onClick: () => setAutoSyncOpen(true) },
+          { sep: true },
           { label: 'Separate vocals / instrumental…', onClick: () => setStemOpen(true) },
           { sep: true },
           { label: 'Song info & structure…', onClick: () => setSongInfoOpen(true) },
@@ -1490,7 +1589,7 @@ export default function App() {
         title: 'Help',
         items: [
           { label: 'Keyboard shortcuts', hint: 'F1', onClick: () => setAboutOpen(true) },
-          { label: 'About Karaoke Studio', onClick: () => setAboutOpen(true) },
+          { label: 'About MuKaraMake', onClick: () => setAboutOpen(true) },
         ],
       },
     ],
@@ -1579,7 +1678,15 @@ export default function App() {
         <Welcome
           library={library}
           draft={draft}
-          current={{ title: project.title, lines: project.lines.length, audioName, saved: !!docId }}
+          current={{
+            title: project.title,
+            lines: project.lines.length,
+            audioName,
+            saved: !!docId,
+            artist: project.artist || project.songInfo?.artist || '',
+            cover: project.cover || project.songInfo?.cover || '',
+          }}
+          theme={settings.theme}
           onNew={() => {
             if (!settleDraft()) return;
             newProject();
@@ -1587,6 +1694,9 @@ export default function App() {
           onOpenFile={() => projectInput.current?.click()}
           onOpenEntry={(id) => void openLibraryEntry(id)}
           onDeleteEntry={(id) => void removeLibraryEntry(id)}
+          onSetCover={(id, cover) => changeProjectCover(id, cover)}
+          onCheckUpdate={checkUpdates}
+          onGithub={openGithub}
           onRestoreDraft={() => void restoreDraft()}
           onDiscardDraft={discardDraft}
           onImportAudio={() => settleDraft() && audioInput.current?.click()}
@@ -1757,7 +1867,7 @@ export default function App() {
       <input
         ref={projectInput}
         type="file"
-        accept=".json,application/json"
+        accept=".mukara,.json,application/json"
         style={{ display: 'none' }}
         onChange={(e) => {
           const f = e.target.files?.[0];
@@ -1891,7 +2001,7 @@ export default function App() {
 
       {aboutOpen && (
         <Dialog
-          title="Karaoke Studio"
+          title="MuKaraMake"
           onClose={() => setAboutOpen(false)}
           footer={
             <button className="primary" onClick={() => setAboutOpen(false)}>
@@ -1918,17 +2028,41 @@ export default function App() {
       {ytOpen && (
         <YouTubeDialog
           onClose={() => setYtOpen(false)}
-          onUseAudio={(file) => {
+          onUseAudio={(file, source) => {
             if (!settleDraft()) return;
             setYtOpen(false);
             setWelcome(false);
+            applyYoutubeSource(source);
             void onAudioChosen(file);
           }}
-          onUseVideo={(file) => {
+          onUseVideo={(file, source) => {
             if (!settleDraft()) return;
             setYtOpen(false);
             setWelcome(false);
+            applyYoutubeSource(source);
             void onBackgroundChosen(file, 'video');
+          }}
+          onUseLyrics={(imported, meta) => {
+            if (!settleDraft()) return;
+            setYtOpen(false);
+            setWelcome(false);
+            const lines = arrangeRows(imported);
+            setProject((p) => ({
+              ...p,
+              title: p.title === 'Untitled' && meta.title ? meta.title : p.title,
+              lines,
+              artist: p.artist || meta.artist || '',
+              cover: p.cover || meta.cover || '',
+              songInfo: p.songInfo
+                ? {
+                    ...p.songInfo,
+                    title: p.songInfo.title || meta.title,
+                    artist: p.songInfo.artist || meta.artist,
+                  }
+                : p.songInfo,
+            }));
+            setSelectedId(lines[0]?.id ?? null);
+            notify(`Imported ${lines.length} lines from ${meta.source}.`);
           }}
         />
       )}
@@ -1982,6 +2116,23 @@ export default function App() {
             setStemOpen(false);
             setWelcome(false);
             void onAudioChosen(file);
+          }}
+        />
+      )}
+
+      {autoSyncOpen && (
+        <AutoSyncDialog
+          audio={audioDataRef.current}
+          audioName={audioName}
+          lyricsText={project.lines.map((l) => l.text).join('\n')}
+          duration={engine.duration || 0}
+          onClose={() => setAutoSyncOpen(false)}
+          onApply={(lines) => {
+            const next = arrangeRows(lines);
+            setProject((p) => ({ ...p, lines: next }));
+            setSelectedId(next[0]?.id ?? null);
+            setAutoSyncOpen(false);
+            notify(`AI synced ${next.length} lines — check the timing and fine-tune if needed.`);
           }}
         />
       )}

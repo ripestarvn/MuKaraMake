@@ -5,6 +5,8 @@ import type { MidiView, Style } from '../types';
  * with, plus the two MIDI overlays. They are stored on this computer.
  */
 export interface AppSettings {
+  /** Interface colours: the original dark look, or the white (light) look. */
+  theme: 'dark' | 'light';
   /** Font a new project starts with. */
   defaultFont: string;
   /** Canvas colour when there is no background picture or video. */
@@ -19,11 +21,14 @@ export interface AppSettings {
   /** Which MIDI picture a new project starts with. */
   midiView: MidiView;
   showNoteHighway: boolean;
+  /** Show the project cover on the Discord profile; off shows the note icon. */
+  discordCover: boolean;
 }
 
 const STORAGE_KEY = 'karaoke-studio.settings';
 
 export const DEFAULT_SETTINGS: AppSettings = {
+  theme: 'dark',
   defaultFont: 'Segoe UI',
   bgColor: '#000000',
   lineLeadIn: 5,
@@ -33,6 +38,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   fadeOut: 1000,
   midiView: 'pianoRoll',
   showNoteHighway: true,
+  discordCover: true,
 };
 
 const num = (value: unknown, fallback: number): number => {
@@ -47,6 +53,7 @@ export function loadSettings(): AppSettings {
     if (!raw) return { ...DEFAULT_SETTINGS };
     const saved = JSON.parse(raw) as Partial<AppSettings> & { showMidiVisualizer?: boolean };
     return {
+      theme: saved.theme === 'light' ? 'light' : 'dark',
       defaultFont:
         typeof saved.defaultFont === 'string' && saved.defaultFont.trim()
           ? saved.defaultFont
@@ -67,6 +74,7 @@ export function loadSettings(): AppSettings {
             ? 'pianoRoll'
             : DEFAULT_SETTINGS.midiView,
       showNoteHighway: saved.showNoteHighway !== false,
+      discordCover: saved.discordCover !== false,
     };
   } catch {
     return { ...DEFAULT_SETTINGS };

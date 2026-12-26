@@ -1,4 +1,5 @@
 import type { Project } from '../types';
+import { decodeProjectText, encodeProjectText } from './projectFile';
 
 /**
  * Crash-safe autosave. The project and its embedded media are written to
@@ -8,7 +9,8 @@ import type { Project } from '../types';
  *
  * The desktop app also keeps the draft as a real file on disk, and writes one
  * save file per project, so work survives a restart even if browser storage is
- * cleared. The newest copy wins when the app starts.
+ * cleared. The newest copy wins when the app starts. Disk files use the
+ * .mukara text format from projectFile.ts, so they are not readable JSON.
  */
 
 const DB_NAME = 'karaoke-studio-autosave';
@@ -150,7 +152,7 @@ export async function saveDraft(draft: AutosaveDraft): Promise<boolean> {
   let diskOk = false;
   if (bridge) {
     try {
-      diskOk = (await bridge.writeDraft(JSON.stringify(draft))).ok;
+      diskOk = (await bridge.writeDraft(encodeProjectText(JSON.stringify(draft)))).ok;
     } catch {
       diskOk = false;
     }
@@ -176,7 +178,7 @@ export async function loadDraft(): Promise<AutosaveDraft | null> {
     try {
       const result = await bridge.readDraft();
       if (result.ok && result.text) {
-        const parsed: unknown = JSON.parse(result.text);
+        const parsed: unknown = JSON.parse(decodeProjectText(result.text));
         if (valid(parsed)) found.push(parsed as AutosaveDraft);
       }
     } catch {

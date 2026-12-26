@@ -58,6 +58,53 @@ const laneTop = (row: LyricRow) => TRACK_Y + row * ROW_STEP;
 const wordTop = (row: LyricRow) => laneTop(row) + TRACK_H + WORD_GAP;
 const H = TRACK_Y + ROW_STEP + TRACK_H + WORD_GAP + WORD_H + 6;
 
+/**
+ * Canvas colours come from the CSS theme tokens (--tl-* in styles.css), so the
+ * timeline follows the dark / white interface. The set is cached per theme.
+ */
+let paletteCache: { key: string; value: Record<string, string> } | null = null;
+
+function readPalette(el: HTMLElement) {
+  const theme = document.documentElement.dataset.theme || 'dark';
+  if (paletteCache && paletteCache.key === theme) return paletteCache.value;
+  const style = getComputedStyle(el);
+  const v = (name: string, fallback: string) => style.getPropertyValue(name).trim() || fallback;
+  const value = {
+    bg: v('--tl-bg', '#1b1b1e'),
+    ruler: v('--tl-ruler', '#232327'),
+    waveBg: v('--tl-wave-bg', '#1e1e22'),
+    wave: v('--tl-wave', '#3f6f8f'),
+    waveLine: v('--tl-wave-line', '#5b90b3'),
+    tick: v('--tl-tick', '#3a3a40'),
+    tickSoft: v('--tl-tick-soft', '#2e2e34'),
+    rulerText: v('--tl-ruler-text', '#84848d'),
+    laneBg: v('--tl-lane-bg', '#232327'),
+    structBg: v('--tl-struct-bg', '#211c26'),
+    structLine: v('--tl-struct-line', '#4b3f5e'),
+    muted: v('--tl-muted', '#6a6a73'),
+    row0Bg: v('--tl-row0-bg', '#202024'),
+    row1Bg: v('--tl-row1-bg', '#26212c'),
+    row0Line: v('--tl-row0-line', '#34343b'),
+    row1Line: v('--tl-row1-line', '#4b3f5e'),
+    block1: v('--tl-block-1', '#3b3b42'),
+    block2: v('--tl-block-2', '#303036'),
+    blockLine: v('--tl-block-line', '#4a4a52'),
+    blockText: v('--tl-block-text', '#cfcfd6'),
+    blockText2: v('--tl-block-text-2', '#b9b9c2'),
+    blockTime: v('--tl-block-time', 'rgba(255, 255, 255, 0.45)'),
+    blockTick: v('--tl-block-tick', 'rgba(255, 255, 255, 0.12)'),
+    wordBg0: v('--tl-word-bg0', '#3a3a42'),
+    wordBg1: v('--tl-word-bg1', '#443a55'),
+    wordStroke: v('--tl-word-stroke', 'rgba(255, 255, 255, 0.12)'),
+    wordText: v('--tl-word-text', '#c9c9d2'),
+    singBg: v('--tl-sing-bg', '#4f8a63'),
+    singStroke: v('--tl-sing-stroke', '#8fd4a6'),
+    singText: v('--tl-sing-text', '#eafff0'),
+  };
+  paletteCache = { key: theme, value };
+  return value;
+}
+
 export const Timeline = memo(function Timeline(props: Props) {
   const { project, engine } = props;
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -93,27 +140,28 @@ export const Timeline = memo(function Timeline(props: Props) {
     const draw = () => {
       const { pxPerSec: pps, scroll: sc, width: w } = viewRef.current;
       const p = propsRef.current;
+      const tl = readPalette(canvas);
       if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(H * dpr)) {
         canvas.width = Math.floor(w * dpr);
         canvas.height = Math.floor(H * dpr);
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, w, H);
-      ctx.fillStyle = '#1b1b1e';
+      ctx.fillStyle = tl.bg;
       ctx.fillRect(0, 0, w, H);
 
       // Ruler background
-      ctx.fillStyle = '#232327';
+      ctx.fillStyle = tl.ruler;
       ctx.fillRect(0, 0, w, RULER);
 
       // Waveform band
-      ctx.fillStyle = '#1e1e22';
+      ctx.fillStyle = tl.waveBg;
       ctx.fillRect(0, RULER, w, WAVE_H);
 
       const peaks = p.engine.peaks;
       const binDur = 1 / p.engine.peaksPerSecond;
       if (peaks && peaks.length) {
-        ctx.fillStyle = '#3f6f8f';
+        ctx.fillStyle = tl.wave;
         for (let x = 0; x < w; x++) {
           const t = sc + x / pps;
           const bin = Math.floor(t / binDur);
@@ -122,7 +170,7 @@ export const Timeline = memo(function Timeline(props: Props) {
           const h = Math.max(1, Math.min(1, amp) * (WAVE_H - 8));
           ctx.fillRect(x, RULER + WAVE_H / 2 - h / 2, 1, h);
         }
-        ctx.fillStyle = '#5b90b3';
+        ctx.fillStyle = tl.waveLine;
         ctx.fillRect(0, RULER + WAVE_H / 2, w, 1);
       }
 
@@ -166,18 +214,18 @@ export const Timeline = memo(function Timeline(props: Props) {
       for (let t = first; t < sc + w / pps + step; t += step) {
         const x = (t - sc) * pps;
         if (x < -80 || x > w + 80) continue;
-        ctx.strokeStyle = '#3a3a40';
+        ctx.strokeStyle = tl.tick;
         ctx.beginPath();
         ctx.moveTo(x + 0.5, RULER - 6);
         ctx.lineTo(x + 0.5, RULER);
         ctx.stroke();
-        ctx.fillStyle = '#84848d';
+        ctx.fillStyle = tl.rulerText;
         ctx.fillText(formatTime(t, false), x + 4, 12);
         // second ticks
         for (let k = 1; k < step; k++) {
           const xs = x + (k * pps) / step;
           if (xs > w) break;
-          ctx.strokeStyle = '#2e2e34';
+          ctx.strokeStyle = tl.tickSoft;
           ctx.beginPath();
           ctx.moveTo(xs + 0.5, RULER - 3);
           ctx.lineTo(xs + 0.5, RULER);
@@ -186,18 +234,18 @@ export const Timeline = memo(function Timeline(props: Props) {
       }
 
       // Track lanes
-      ctx.fillStyle = '#232327';
+      ctx.fillStyle = tl.laneBg;
       ctx.fillRect(0, RULER + WAVE_H, w, H - RULER - WAVE_H);
 
       // Structure track: one block per part, draggable and trimmable.
-      ctx.fillStyle = '#211c26';
+      ctx.fillStyle = tl.structBg;
       ctx.fillRect(0, STRUCT_Y - 3, w, STRUCT_H + 6);
-      ctx.fillStyle = '#4b3f5e';
+      ctx.fillStyle = tl.structLine;
       ctx.fillRect(0, STRUCT_Y - 3, w, 1);
       {
         const parts = p.project.songInfo?.parts ?? [];
         if (!parts.length) {
-          ctx.fillStyle = '#6a6a73';
+          ctx.fillStyle = tl.muted;
           ctx.font = '11px "Segoe UI", Arial, sans-serif';
           ctx.textBaseline = 'middle';
           ctx.fillText('Structure — add parts in Tools → Song info & structure…', 8, STRUCT_Y + STRUCT_H / 2);
@@ -231,9 +279,9 @@ export const Timeline = memo(function Timeline(props: Props) {
         }
       }
       for (const row of ROWS) {
-        ctx.fillStyle = row === 0 ? '#202024' : '#26212c';
+        ctx.fillStyle = row === 0 ? tl.row0Bg : tl.row1Bg;
         ctx.fillRect(0, laneTop(row) - 3, w, ROW_STEP - LANE_GAP + 3);
-        ctx.fillStyle = row === 0 ? '#34343b' : '#4b3f5e';
+        ctx.fillStyle = row === 0 ? tl.row0Line : tl.row1Line;
         ctx.fillRect(0, laneTop(row) - 3, w, 1);
       }
 
@@ -258,8 +306,8 @@ export const Timeline = memo(function Timeline(props: Props) {
           grad.addColorStop(0, '#4a7f5f');
           grad.addColorStop(1, '#356048');
         } else {
-          grad.addColorStop(0, '#3b3b42');
-          grad.addColorStop(1, '#303036');
+          grad.addColorStop(0, tl.block1);
+          grad.addColorStop(1, tl.block2);
         }
         ctx.fillStyle = grad;
         const r = 3;
@@ -278,7 +326,7 @@ export const Timeline = memo(function Timeline(props: Props) {
         ctx.quadraticCurveTo(bx, by, bx + r, by);
         ctx.closePath();
         ctx.fill();
-        ctx.strokeStyle = selected ? '#7db0f7' : '#4a4a52';
+        ctx.strokeStyle = selected ? '#7db0f7' : tl.blockLine;
         ctx.lineWidth = 1;
         ctx.stroke();
         if (row === 1) {
@@ -288,7 +336,7 @@ export const Timeline = memo(function Timeline(props: Props) {
 
         // Per-syllable ticks inside the block.
         if (line.words.length > 1) {
-          ctx.strokeStyle = selected ? 'rgba(255,255,255,0.24)' : 'rgba(255,255,255,0.12)';
+          ctx.strokeStyle = selected ? 'rgba(255,255,255,0.24)' : tl.blockTick;
           ctx.lineWidth = 1;
           ctx.beginPath();
           for (const word of line.words) {
@@ -326,13 +374,13 @@ export const Timeline = memo(function Timeline(props: Props) {
           ctx.beginPath();
           ctx.rect(bx + 5, by, Math.max(0, bw - 10), bh);
           ctx.clip();
-          ctx.fillStyle = selected ? '#eaf1ff' : '#cfcfd6';
+          ctx.fillStyle = selected ? '#eaf1ff' : tl.blockText;
           ctx.font = '11px "Segoe UI", Arial, sans-serif';
           ctx.textBaseline = 'top';
           ctx.fillText(`${i + 1}`, bx + 6, by + 5);
-          ctx.fillStyle = selected ? '#ffffff' : '#b9b9c2';
+          ctx.fillStyle = selected ? '#ffffff' : tl.blockText2;
           ctx.fillText(line.text.slice(0, 60) || '…', bx + 6 + (i >= 9 ? 16 : 9) + 4, by + 5);
-          ctx.fillStyle = 'rgba(255,255,255,0.45)';
+          ctx.fillStyle = selected ? 'rgba(255,255,255,0.6)' : tl.blockTime;
           ctx.font = '10px Consolas, monospace';
           ctx.fillText(formatTime(line.start), bx + 6, by + 21);
           ctx.restore();
@@ -348,9 +396,9 @@ export const Timeline = memo(function Timeline(props: Props) {
             if (wx2 < -2 || wx1 > w + 2) continue;
             const ww = Math.max(2, wx2 - wx1 - 1);
             const singing = now >= word.start && now < word.end;
-            ctx.fillStyle = singing ? '#4f8a63' : selected ? '#3d5f8d' : row === 0 ? '#3a3a42' : '#443a55';
+            ctx.fillStyle = singing ? tl.singBg : selected ? '#3d5f8d' : row === 0 ? tl.wordBg0 : tl.wordBg1;
             ctx.fillRect(wx1, wy, ww, WORD_H);
-            ctx.strokeStyle = singing ? '#8fd4a6' : selected ? 'rgba(160,200,255,0.45)' : 'rgba(255,255,255,0.12)';
+            ctx.strokeStyle = singing ? tl.singStroke : selected ? 'rgba(160,200,255,0.45)' : tl.wordStroke;
             ctx.lineWidth = 1;
             ctx.strokeRect(wx1 + 0.5, wy + 0.5, Math.max(1, ww - 1), WORD_H - 1);
             if (ww > 15) {
@@ -358,7 +406,7 @@ export const Timeline = memo(function Timeline(props: Props) {
               ctx.beginPath();
               ctx.rect(wx1 + 2, wy, ww - 4, WORD_H);
               ctx.clip();
-              ctx.fillStyle = singing ? '#eafff0' : selected ? '#e6eeff' : '#c9c9d2';
+              ctx.fillStyle = singing ? tl.singText : selected ? '#e6eeff' : tl.wordText;
               ctx.fillText(word.text, wx1 + 3, wy + WORD_H / 2 + 0.5);
               ctx.restore();
             }

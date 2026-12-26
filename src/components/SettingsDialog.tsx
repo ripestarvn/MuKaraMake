@@ -117,6 +117,29 @@ export function SettingsDialog({
                 <option value="vi">Tiếng Việt</option>
               </select>
             </Setting>
+            <Setting label="Theme">
+              <select
+                value={settings.theme}
+                onChange={(e) => onSettings({ theme: e.target.value === 'light' ? 'light' : 'dark' })}
+              >
+                <option value="dark">Dark</option>
+                <option value="light">Light</option>
+              </select>
+            </Setting>
+            <Setting label="Discord">
+              <label className="chk">
+                <input
+                  type="checkbox"
+                  checked={settings.discordCover}
+                  onChange={(e) => onSettings({ discordCover: e.target.checked })}
+                />
+                show the project cover
+              </label>
+            </Setting>
+            <div className="muted">
+              The cover appears on your Discord profile. When it is off, or the cover is an image
+              from this computer, Discord shows the note icon of the app theme.
+            </div>
           </details>
 
           <details className="group" open>

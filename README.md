@@ -1,4 +1,4 @@
-# Karaoke Studio
+# MuKaraMake
 
 [Tiếng Việt](#tiếng-việt) | [English](#english)
 
@@ -15,14 +15,18 @@ Toàn bộ xử lý diễn ra cục bộ trên máy — không upload file lên 
 ### Chức năng
 
 **Màn hình chào & thư viện dự án**
-- Mở app là thấy **Welcome** với các thao tác nhanh: tạo dự án mới, duyệt YouTube, nhập audio/video/lời,
-  mở file project; bên phải là danh sách dự án.
+- Mở app là thấy **Welcome**: góc trên bên trái là các thao tác nhanh (tạo dự án mới, duyệt YouTube,
+  nhập audio/video/lời, mở file project); bên phải là bong bóng **Come back 🐱?**, hai nút
+  **Check update** / **Github** và đồng hồ lớn kèm ngày tháng.
+- **Dự án đã lưu** nằm phía dưới dưới dạng thẻ bìa lớn, tên hiển thị dạng `Title - Artist`. Bìa mặc
+  định là biểu tượng app (`public/brand/cover-light.png` / `cover-dark.png`); đổi bìa bằng nút 🖼 trên
+  thẻ: chọn tệp ảnh, dán link YouTube để lấy bìa video, hoặc trả về bìa mặc định. Dự án nhập từ
+  YouTube tự lấy bìa và ca sĩ/kênh từ video.
 - **Dự án đã lưu**: `File → Save project` (hoặc `Ctrl+S`) ghi vào **thư viện trên máy** (IndexedDB), kèm
-  nhạc và ảnh/video nền, nên mở lại là đầy đủ, không cần file ngoài. Danh sách hiện tên, số dòng, tên
-  nhạc/nền, thời điểm lưu; bấm **Open** để mở, **✕** để xoá khỏi máy.
-- **Dự án chưa lưu**: bản nháp tự lưu (autosave) hiện thành thẻ *Unsaved autosaved work* với
-  **Restore** / **Discard**; dự án đang mở trong cửa sổ hiện thành thẻ *In this window* để quay lại
-  bằng **Continue editing**.
+  nhạc, ảnh/video nền và bìa, nên mở lại là đầy đủ, không cần file ngoài. Bấm bìa để mở, nút **✕**
+  để xoá khỏi máy.
+- **Dự án chưa lưu**: bản nháp tự lưu (autosave) hiện thành thẻ riêng với **Restore** / **Discard**;
+  dự án đang mở trong cửa sổ hiện thành thẻ riêng để quay lại bằng **Continue editing**.
 - `File → Save a copy as .json…` vẫn xuất file project ra đĩa như trước.
 - Xem lại màn hình chào bất cứ lúc nào bằng `File → Welcome / My projects`.
 
@@ -37,6 +41,20 @@ Toàn bộ xử lý diễn ra cục bộ trên máy — không upload file lên 
   PATH). App tự dò; nếu không thấy sẽ có nút **Choose yt-dlp.exe…** để chỉ đường một lần (được ghi nhớ).
   Việc chuyển định dạng dùng ffmpeg đi kèm app (hoặc ffmpeg trên PATH).
 - Chỉ bản desktop mới tải được; bản chạy trên trình duyệt hiển thị ghi chú và dùng **Import audio/video**.
+- **Lời đồng bộ từ cộng đồng**: ngay trong trình duyệt YouTube, khung *Community synced lyrics* cho phép
+  tìm lời đã căn thời gian từ **Unison** (kho của Better Lyrics), **Better Lyrics**, **BiniLyrics** và
+  **LRCLIB** (chọn/bỏ từng nguồn bằng nút bấm; sửa được ô tên bài / ca sĩ trước khi tìm).
+  Bấm một kết quả để mở màn xem trước. Có ba kiểu phát, đổi bằng nút ở thanh trên: **Video + lời**
+  (video bên trái, lời bên phải; nền là khung hình video đang phát được làm mờ), **Phụ đề** (video phủ
+  màn hình, ba dòng lời — trước, đang hát, sau — nằm dưới đáy) và **Trình phát nhạc** (nền bìa mờ, bìa +
+  thanh tiến độ bên trái, tên bài và lời bên phải). Dòng đang hát được bôi sáng dần từng âm tiết như
+  karaoke khi nguồn có thời gian từng từ; nguồn đồng bộ theo dòng thì cả dòng sáng lên cùng lúc. Bài của kênh
+  *… - Topic* / art track tự mở kiểu trình phát nhạc. Ở hai kiểu có video, chọn được **Độ phân giải**
+  (Tự động, 1080p, 720p, 480p, 360p). Nhạc và đồng hồ lấy thẳng từ trình phát YouTube đang phát (nút
+  phát/tạm dừng, kéo thanh tiến độ, bấm vào dòng lời để nhảy tới; khi đổi độ phân giải, trình phát tải
+  lại và phát tiếp từ vị trí cũ).
+  Nút **Use these lyrics** nhập lời (kể cả thời gian từng từ nếu nguồn có) vào dự án. Lời Unison hiển thị
+  ghi công *Lyrics from Unison · submitted by …* đúng yêu cầu của Unison.
 
 **Nhập liệu**
 - Nhạc nền: MP3, WAV, M4A, OGG, FLAC, AAC (giải mã bằng Web Audio, có waveform thật).
@@ -61,14 +79,19 @@ Toàn bộ xử lý diễn ra cục bộ trên máy — không upload file lên 
   (câu 1 hàng 1, câu 2 hàng 2, câu 3 hàng 1…) nên không phải bấm chuyển hàng thủ công; dòng nào
   chồng thời gian lên câu trước thì lấy hàng còn trống. Trộn 2 ca sĩ / hai bè thì dùng
   **Edit → Split overlapping lines into 2 rows** hoặc nút ở cột Row để chỉnh tay.
-- Mở lại project `.karaoke.json` (đã nhúng sẵn nhạc + ảnh/video nền).
+- Mở lại project `.mukara` (đã nhúng sẵn nhạc + ảnh/video nền); tệp `.karaoke.json` kiểu cũ vẫn mở được.
+- **Tệp dự án `.mukara`**: mở bằng Notepad chỉ thấy chữ ngoằng ngoằng, không đọc được lời hay JSON bên
+  trong. Đây không phải mã hoá: nội dung chỉ bị xáo trộn đơn giản (XOR với một khoá ngắn rồi ghi bằng
+  bảng chữ tự xếp, dòng đầu là `KS1`) — app vẫn đọc và ghi lại bình thường.
 - **Tự lưu (autosave)**: project, nhạc và nền được ghi vào IndexedDB mỗi 15 giây và ngay sau khi
   ngừng sửa ~2,5 giây; khi mở lại app, nếu có bản nháp chưa đóng, hộp thoại
   “Recover autosaved draft” hiện ra để **Restore** hoặc **Discard**.
 - **Tệp lưu trên đĩa**: bản desktop còn ghi thêm tệp thật — bản nháp ở
-  `saves\autosave.karaoke.json` và mỗi lần `Ctrl+S` một tệp `saves\<tên bài>.karaoke.json` — trong
-  `%APPDATA%\Karaoke Studio`, nên tắt máy mở lại vẫn còn. `File → Open save folder` mở thư mục đó;
-  `File → Open project file…` mở lại tệp đã lưu.
+  `saves\autosave.mukara` và mỗi lần `Ctrl+S` một tệp `saves\<tên bài>.mukara` — trong
+  `%APPDATA%\MuKaraMake`, nên tắt máy mở lại vẫn còn. Cả hai dùng định dạng `.mukara` ở trên.
+  `File → Open save folder` mở thư mục đó; `File → Open project file…` mở lại tệp đã lưu.
+- **Giao diện trắng**: `Settings (Ctrl+,) → Theme → Light` đổi cả app sang nền trắng (kể cả timeline
+  và bố cục điện thoại); chọn `Dark` để trở lại nền tối như cũ. Lựa chọn được nhớ trên máy này.
 
 **Canh thời gian**
 - **Line tap**: bấm `Enter` theo nhịp để đóng dấu thời điểm bắt đầu từng dòng.
@@ -79,6 +102,27 @@ Toàn bộ xử lý diễn ra cục bộ trên máy — không upload file lên 
 - **Nháy đúp vào ô âm tiết** trên timeline để sửa chữ của âm tiết đó; thời gian các âm tiết trong dòng
   được chia lại theo chữ mới.
 - Shift ±0.1s toàn bộ, xoá timing âm tiết, xoá dòng.
+
+**AI đồng bộ lời tự động (chỉ bản PC)**
+- `Tools → AI auto sync lyrics…` mở hộp thoại **AI auto sync lyrics**: bộ nhận dạng giọng nói (Whisper qua
+  faster-whisper) chạy ngay trên máy, nghe bản nhạc đang mở và trả về thời gian của từng từ. Không có tệp nào bị
+  tải lên mạng.
+- Hai cách dùng:
+  - **Paste lyrics to sync**: dán lời có sẵn (hoặc dùng lời đang có trong dự án), mỗi hàng một dòng. AI nghe nhạc,
+    khớp từng từ trong lời với từ đã nghe (bỏ qua dấu câu, chấp nhận lệch dấu thanh kiểu “ngã/ngả”) rồi đặt thời
+    gian cho từng âm tiết; từ nào AI nghe sót thì được chia thời gian theo các từ kế bên.
+  - **Audio → text**: khi chưa có lời, AI tự viết lời kèm thời gian từng từ; dòng được ngắt theo khoảng nghỉ, dấu câu
+    và độ dài (tối đa khoảng 42 ký tự).
+- Ngôn ngữ mặc định là **Tiếng Việt** (`vi`), có thêm English và Tự nhận diện ngôn ngữ. Chọn mô hình trong hộp thoại:
+  Tiny, Base, Small, Medium, Large v3 — mô hình đã có trên máy được ghi *installed*, mô hình khác sẽ tải về trong lần
+  dùng đầu. Có thanh tiến độ, nút Cancel, xem trước kết quả (thời gian + lời, tỉ lệ từ khớp) rồi **Apply to project**
+  để thay lời hiện tại.
+- App tự tìm bộ nhận dạng: `faster-whisper-xxl.exe` của **Subtitle Edit** (Whisper) theo đường dẫn mặc định
+  `%APPDATA%\Subtitle Edit\Whisper\Purfview-Whisper-Faster\`, rồi tới `faster-whisper-xxl` /
+  `whisper-ctranslate2` trên PATH; nút **Choose engine…** cho chỉ đường một lần (ghi nhớ trong
+  `%APPDATA%\MuKaraMake\autosync.json`). Mô hình được lấy từ thư mục `_models` cạnh bộ nhận dạng hoặc từ cache
+  Hugging Face (`~\.cache\huggingface\hub`).
+- Bản web và điện thoại không chạy được bộ nhận dạng cục bộ nên mục này chỉ dùng trong app desktop.
 
 **Thông tin bài hát & Structure**
 - `Tools → Song info & structure…` mở thẻ thông tin bài hát vẽ ở đầu video: bật/tắt, tên bài, ca sĩ,
@@ -92,10 +136,16 @@ Toàn bộ xử lý diễn ra cục bộ trên máy — không upload file lên 
 
 **Hiển thị (khớp thông số kiểu Sayatoo)**
 - Preset khung hình 1920×1080, 1280×720, 4K, vuông, dọc.
-- Font, cỡ chữ, độ đậm, màu chữ, **màu chạy karaoke**, viền (stroke), bóng đổ (shadow).
+- Font, cỡ chữ, độ đậm, chữ nghiêng (italic), màu chữ, **màu chạy karaoke**, viền (stroke),
+  bóng đổ (shadow), quầng sáng neon (glow).
 - Vị trí X/Y, canh trái/giữa/phải, khoảng cách 2 hàng, hiện dòng kế tiếp (thu nhỏ + mờ).
-- **Màu riêng cho từng ca sĩ**: mỗi hàng lyric có tên ca sĩ và bộ màu chữ / màu chạy riêng (hàng
-  nào không đặt thì dùng màu chung); màu này đi theo cả bản xem trước, video và file ASS/SRT.
+- **Màu riêng cho từng ca sĩ**: mỗi hàng lyric có tên ca sĩ và bộ màu chữ / màu chạy / màu viền /
+  màu quầng sáng riêng (hàng nào không đặt thì dùng màu chung); màu này đi theo cả bản xem trước,
+  video và file ASS/SRT.
+- **Kiểu nhanh (Quick looks)**: hai kiểu mẫu lấy từ video karaoke tham khảo — *Neon hồng + xanh lá*
+  (chữ đứng, viền xanh lá, quầng hồng tím) và *Pastel xanh + hồng* (chữ nghiêng, hàng 1 viền
+  xanh, hàng 2 viền hồng, quầng cùng màu hàng). Bấm **Apply** để đặt màu, viền, quầng, cỡ chữ và
+  vị trí 2 hàng.
 - Hiệu ứng: sweep (chạy mượt), per word (nhảy từng chữ), fade in/out, roll, zoom, làm tối nền.
 - **Dòng kế tiếp**: dòng mờ chỉ hiện trong khoảng trống giữa hai dòng trên cùng một hàng. Đầu bài,
   hàng để trống hoàn toàn cho đến lúc dòng lời bắt đầu hiện (mặc định trước chữ đầu 5 giây).
@@ -108,7 +158,7 @@ Toàn bộ xử lý diễn ra cục bộ trên máy — không upload file lên 
 - **Ultimate Vocal Remover 6**: app tự tìm `UVR_CLI.exe` của bản UVR 6 đã cài trên máy
   (`%LOCALAPPDATA%\Programs\Ultimate Vocal Remover 6\`), lấy danh sách model từ chính UVR 6
   (VR Arc, MDX-Net, Demucs…) và gọi UVR 6 tách. Có nút **Choose UVR_CLI.exe…** nếu cài chỗ khác
-  (đường dẫn được ghi nhớ trong `%APPDATA%\Karaoke Studio\stems.json`).
+  (đường dẫn được ghi nhớ trong `%APPDATA%\MuKaraMake\stems.json`).
 - **Built-in MDX-Net**: các model MDX-Net cổ điển chạy ngay trong app bằng `onnxruntime-node`,
   không cần UVR.
 - File kết quả được lưu vào thư mục Downloads theo tên `<tên bài> (Vocals).mp3` /
@@ -131,13 +181,13 @@ Toàn bộ xử lý diễn ra cục bộ trên máy — không upload file lên 
 - **KAS** (project Sayatoo KaraTitleMaker2, UTF-16LE): xuất đúng `rows`/`element` theo mili-giây và
   giữ nguyên 5 GUID module (Fill, Signals, Mask, Zoom, CrossFade) nên file mở lại được trong Sayatoo.
 - **PNG** khung hình hiện tại.
-- **Project .karaoke.json**.
+- **Project .mukara** (tệp riêng của app, mở bằng Notepad chỉ thấy chữ ngoằng ngoằng).
 
 ### Chạy bản web (dev)
 
 ```bash
 npm install
-npm run dev          # http://localhost:3000
+npm run web          # http://127.0.0.1:3000
 npm run build        # build tĩnh vào dist/
 ```
 
@@ -160,6 +210,20 @@ npm run electron:dev
 ```bash
 npm run dist:win
 ```
+
+### Discord Rich Presence (bản PC và bản web)
+
+- Khi Discord đang mở, hồ sơ Discord hiện **MuKaraMake** cùng bài đang làm: tên bài, ca sĩ và thời gian
+  phát. Màn hình chào hiện *At the welcome screen*. App chỉ nói chuyện với Discord trên máy này, không
+  gửi gì lên mạng.
+- Tên bài và ca sĩ lấy từ thẻ **Song info & structure** (`Tools → Song info & structure…`). Nếu chưa ghi
+  tên bài, hồ sơ hiện tên dự án; chưa ghi ca sĩ thì hiện *Making karaoke lyrics*.
+- Ảnh: hồ sơ dùng ảnh bìa dự án khi bìa là link https công khai (bìa lấy từ YouTube). Tắt bằng
+  `Settings → General → Discord`. Khi tắt, hoặc khi bìa là ảnh chọn từ máy, hồ sơ hiện ảnh nốt nhạc
+  theo nền app (`nenden` cho nền tối, `nentrang` cho nền sáng).
+- Bản web: chạy `npm run web` rồi mở http://127.0.0.1:3000 — server dev chuyển tiếp trạng thái sang
+  Discord. Bản build tĩnh không có phần này.
+- Ảnh nốt nhạc nằm trong **Rich Presence → Art Assets** của ứng dụng trên Discord Developer Portal.
 
 ### Quy trình làm một bài (5 bước)
 
@@ -198,7 +262,11 @@ src/
   App.tsx                 điều phối toàn bộ ứng dụng
   types.ts                kiểu dữ liệu + style mặc định
   components/Welcome.tsx  màn hình chào: thao tác nhanh + dự án đã lưu / chưa lưu
-  components/YouTubeDialog.tsx  duyệt YouTube, xem trước, tải audio/video
+  components/YouTubeDialog.tsx  duyệt YouTube, xem trước, tải audio/video, tìm lời cộng đồng
+  components/LyricsPreview.tsx   màn xem trước lời đồng bộ trên trình phát YouTube
+  lib/lyricsSources.ts          nguồn lời: Unison, Better Lyrics, BiniLyrics, LRCLIB
+  lib/projectFile.ts            ghi/đọc tệp dự án .mukara: xáo trộn chữ đơn giản (không phải mã hoá), vẫn đọc được tệp .karaoke.json cũ
+  components/AutoSyncDialog.tsx AI đồng bộ lời tự động: dán lời để khớp hoặc chuyển âm thanh thành lời
   components/StemDialog.tsx     tách vocal/nhạc đệm: model UVR 6 + MDX-Net
   components/SongInfoDialog.tsx thẻ thông tin bài hát + các đoạn Structure
   components/WordEditDialog.tsx sửa chữ của một âm tiết
@@ -207,6 +275,7 @@ src/
   lib/library.ts          thư viện dự án trên máy (IndexedDB: bản đã lưu + media nhúng)
   lib/ytdlp.ts            kiểu dữ liệu + cầu nối tới yt-dlp trong Electron
   lib/stems.ts            kiểu dữ liệu + cầu nối tách vocal trong Electron
+  lib/autoSync.ts         AI đồng bộ lời: kiểu dữ liệu, cầu nối Electron, khớp từ nghe được với lời, tách dòng
   lib/renderer.ts         render khung hình karaoke lên canvas
   lib/songInfo.ts         vẽ thẻ thông tin bài hát, ảnh tag Structure
   lib/midiOverlays.ts     piano roll nốt rơi + đường hướng dẫn cao độ
@@ -252,7 +321,7 @@ npm install
 npm run dist:win
 ```
 
-Kết quả: `release/Karaoke-Studio-<phiên bản>.exe` — một file chạy trực tiếp (portable, không cần cài
+Kết quả: `release/MuKaraMake-<phiên bản>.exe` — một file chạy trực tiếp (portable, không cần cài
 đặt). Bản chưa ký số nên lần đầu Windows SmartScreen có thể hiện “More info → Run anyway”.
 Thư mục `release/win-unpacked/` chứa bản đã giải nén nếu muốn chạy nhanh hơn hoặc copy đi nơi khác.
 
@@ -283,7 +352,7 @@ Thư mục `release/win-unpacked/` chứa bản đã giải nén nếu muốn ch
   ứng Roll nên Roll được ghi thành cross-fade, và các stop màu thứ hai của viền được giữ nguyên.
 - Thư viện dự án và bản nháp dùng hai IndexedDB riêng; bản nháp chỉ có một bản mới nhất và bị xoá khi
   lưu dự án, khi Discard hoặc khi tạo project mới. Tên/đường dẫn yt-dlp đã chọn lưu trong
-  `%APPDATA%/Karaoke Studio/ytdlp.json`; đường dẫn `UVR_CLI.exe` lưu trong `stems.json` cùng thư mục.
+  `%APPDATA%/MuKaraMake/ytdlp.json`; đường dẫn `UVR_CLI.exe` lưu trong `stems.json` cùng thư mục.
 - Tìm kiếm YouTube dùng `yt-dlp "ytsearch…" --dump-json`; tải xuống dùng `-x --audio-format …` cho audio
   và `bv*+ba --merge-output-format` cho video, file tạm được đặt tên riêng để tìm lại chính xác sau khi
   yt-dlp ghép/đổi định dạng.
@@ -291,6 +360,12 @@ Thư mục `release/win-unpacked/` chứa bản đã giải nén nếu muốn ch
   `UVR_CLI.exe separate --method <method> --model <tên> --defaults --format MP3 --set mp3_bit_set=320k --output <thư mục tạm> <file>`,
   sau đó chép file MP3 kết quả sang Downloads và xoá thư mục tạm. Model MDX-Net cổ điển vẫn chạy
   trong tiến trình Electron bằng `onnxruntime-node`.
+- **AI đồng bộ lời** chạy `faster-whisper-xxl.exe -m <model> --model_dir <…> -l vi -f json -wt True
+  --vad_filter False -o <thư mục tạm> -pp <audio>`, đọc tệp JSON (thời gian từng từ) rồi ghép với lời đã dán bằng thuật
+  toán căn chuỗi toàn cục (Needleman–Wunsch) trên từ đã chuẩn hoá; phần này nằm trong `src/lib/autoSync.ts` và chỉ dùng
+  kiểu dữ liệu nên kiểm tra được riêng. Ý tưởng tham khảo từ các dự án nomadkaraoke/karaoke-gen (MIT),
+  theawaken1/airaoke (MIT) và osmanahmadxai/open-karaoke (MIT); hai kho tienqnguyen/Karaoke-Video-Maker-v4 và
+  nomadkaraoke/karaoke-generator không có giấy phép nên chỉ tham khảo ý tưởng, không sao chép mã.
 
 ### Giấy phép
 
@@ -301,7 +376,7 @@ Dự án phát hành theo **GNU General Public License v3.0 (GPL-3.0)**. Xem fil
 
 ## English
 
-Karaoke subtitle maker for PC (Electron + React + Canvas). It follows the Sayatoo SubtitleMaker 2
+MuKaraMake — karaoke subtitle maker for PC (Electron + React + Canvas). It follows the Sayatoo SubtitleMaker 2
 workflow: load music, load a background image or video, enter the lyrics, time them with tap sync,
 preview the word-by-word karaoke effect, then export a video or SRT/LRC/TTML files.
 
@@ -310,15 +385,18 @@ Everything runs locally on your computer — no file is uploaded to any server.
 ### Features
 
 **Welcome screen & project library**
-- The app opens on **Welcome** with quick actions: new project, browse YouTube, import audio, video
-  or lyrics, open a project file; the saved projects are listed on the right.
+- The app opens on **Welcome**: the top-left holds quick actions (new project, browse YouTube, import
+  audio, video or lyrics, open a project file); on the right sit the **Come back 🐱?** bubble, the
+  **Check update** / **Github** buttons and a big clock with the date.
+- **Saved projects** sit below as big cover cards, captioned `Title - Artist`. The default cover is the
+  app icon (`public/brand/cover-light.png` / `cover-dark.png`); change it with the 🖼 button on a
+  card: pick an image file, paste a YouTube link to take the video cover, or go back to the default.
+  Projects imported from YouTube take the cover and channel from the video automatically.
 - **Saved projects**: `File → Save project` (or `Ctrl+S`) writes to the **on-device library** (IndexedDB)
-  together with the music and background, so a project reopens complete without external files. The
-  list shows the name, line count, audio/background names and save time; press **Open** to open it or
-  **✕** to delete it from the computer.
-- **Unsaved work**: the autosaved draft appears as an *Unsaved autosaved work* card with **Restore**
-  and **Discard**; the project open in the window appears as an *In this window* card with
-  **Continue editing**.
+  together with the music, background and cover, so a project reopens complete without external files.
+  Press the cover to open it or **✕** to delete it from the computer.
+- **Unsaved work**: the autosaved draft appears as its own card with **Restore** and **Discard**; the
+  project open in the window appears as its own card with **Continue editing**.
 - `File → Save a copy as .json…` still writes a project file to disk.
 - Return to the welcome screen at any time with `File → Welcome / My projects`.
 
@@ -336,6 +414,21 @@ Everything runs locally on your computer — no file is uploaded to any server.
   on the PATH).
 - Only the desktop build can download; the browser build shows a note and asks you to use
   **Import audio/video**.
+- **Community synced lyrics**: inside the YouTube browser, the *Community synced lyrics* box searches
+  timed lyrics from **Unison** (Better Lyrics' community database), **Better Lyrics**, **BiniLyrics**
+  and **LRCLIB** (toggle each source with its chip; edit the song / artist text before searching).
+  Click a result to open the preview. Three playback layouts switch from the top bar: **Video + lyrics**
+  (video on the left, lyrics on the right; the background is the playing video frame, blurred), **Subtitles**
+  (video fills the window, three lines — previous, current, next — sit at the bottom) and **Music player**
+  (blurred cover background, cover art and progress bar on the left, title and lyrics on the right). The
+  current line is painted syllable by syllable like karaoke when the source has word timing; line-synced
+  sources light the whole line at once. Tracks from
+  *… - Topic* channels / art tracks start in the music layout. The two video layouts offer a
+  **Resolution** picker (Auto, 1080p, 720p, 480p, 360p). Audio and clock come straight from the mounted
+  YouTube player (play / pause, drag the bar, click a lyric line to seek; changing the resolution reloads
+  the player and resumes from the same spot). **Use these lyrics** imports the lines (with word timing when the source
+  has it) into the project. Unison lyrics show the required *Lyrics from Unison · submitted by …*
+  credit.
 
 **Input**
 - Audio: MP3, WAV, M4A, OGG, FLAC, AAC (decoded with Web Audio, real waveform shown).
@@ -362,14 +455,20 @@ Everything runs locally on your computer — no file is uploaded to any server.
   automatically (line 1 on row 1, line 2 on row 2, line 3 on row 1…), so no manual row switching is
   needed; a line that overlaps the previous one takes the free row. For two singers or two voices
   overlapping, use **Edit → Split overlapping lines into 2 rows** or the Row column button.
-- Reopen `.karaoke.json` project files (audio and background are embedded).
+- Reopen `.mukara` project files (audio and background are embedded); old `.karaoke.json` files still open.
+- **`.mukara` project file**: Notepad shows only gibberish, not the lyrics or JSON inside. This is not
+  encryption: the text is only scrambled (XOR with a short key, then a shuffled character table; the
+  first line is `KS1`). The app reads and writes it as usual.
 - **Autosave**: project, audio and background are written to IndexedDB every 15 seconds and about
   2.5 seconds after editing stops; on the next launch an unfinished draft opens the
   “Recover autosaved draft” dialog with **Restore** and **Discard**.
 - **Files on disk**: the desktop build also writes real files — the draft in
-  `saves\autosave.karaoke.json` and one `saves\<song name>.karaoke.json` per `Ctrl+S` — inside
-  `%APPDATA%\Karaoke Studio`, so they survive a restart. `File → Open save folder` opens that folder;
-  `File → Open project file…` reopens a saved file.
+  `saves\autosave.mukara` and one `saves\<song name>.mukara` per `Ctrl+S` — inside
+  `%APPDATA%\MuKaraMake`, so they survive a restart. Both use the `.mukara` format above.
+  `File → Open save folder` opens that folder; `File → Open project file…` reopens a saved file.
+- **White interface**: `Settings (Ctrl+,) → Theme → Light` switches the whole app to a light look,
+  including the timeline and the phone layout; pick `Dark` to return to the original dark look. The
+  choice is remembered on this computer.
 
 **Timing**
 - **Line tap**: press `Enter` on the beat to mark the start of each line.
@@ -381,6 +480,28 @@ Everything runs locally on your computer — no file is uploaded to any server.
 - **Double-click a syllable cell** on the timeline to change its text; the syllable times inside the
   line are split again for the new text.
 - Shift all lines by ±0.1 s, remove syllable timings, delete a line.
+
+**AI auto sync lyrics (PC build only)**
+- `Tools → AI auto sync lyrics…` opens the **AI auto sync lyrics** dialog: a speech engine (Whisper through
+  faster-whisper) runs on this computer, listens to the loaded track and returns word-level times. No file is
+  uploaded.
+- Two ways to use it:
+  - **Paste lyrics to sync**: paste ready lyrics (or use the lyrics already in the project), one line per row. The
+    AI listens to the audio and matches every lyric word to a heard word (punctuation is ignored and tone-mark
+    differences such as “ngã/ngả” still match), then times each syllable. Lyric words the engine missed get a time
+    spread between the words around them.
+  - **Audio → text**: with no lyrics yet, the AI writes the lyrics with word times. Lines break on pauses,
+    sentence ends and length (about 42 characters at most).
+- The default language is **Vietnamese** (`vi`); English and auto-detect are also offered. Pick a model in the
+  dialog: Tiny, Base, Small, Medium, Large v3 — a model already on the computer is marked *installed*, other models
+  download on first use. There is a progress bar, a Cancel button, a result preview (times + text, share of matched
+  words), then **Apply to project** replaces the current lyrics.
+- The app finds the engine by itself: **Subtitle Edit**'s Whisper tool (`faster-whisper-xxl.exe`) in its default
+  folder `%APPDATA%\Subtitle Edit\Whisper\Purfview-Whisper-Faster\`, then `faster-whisper-xxl` /
+  `whisper-ctranslate2` on the PATH; **Choose engine…** points at it once (remembered in
+  `%APPDATA%\MuKaraMake\autosync.json`). Models are read from the engine's `_models` folder or from the Hugging
+  Face cache (`~\.cache\huggingface\hub`).
+- The web and phone builds have no local speech engine, so this tool works in the desktop app only.
 
 **Song info & Structure**
 - `Tools → Song info & structure…` opens the song info card drawn at the start of the video: on/off,
@@ -395,11 +516,15 @@ Everything runs locally on your computer — no file is uploaded to any server.
 
 **Look (matching Sayatoo parameters)**
 - Frame presets: 1920×1080, 1280×720, 4K, square, vertical.
-- Font, size, weight, base colour, **karaoke highlight colour**, stroke, shadow.
+- Font, size, weight, italic, base colour, **karaoke highlight colour**, stroke, shadow, neon
+  glow.
 - X/Y position, left/center/right alignment, row spacing, next-line preview (smaller + dimmed).
-- **Per-singer colours**: each lyric row has a singer name and its own base/highlight colours (rows
-  without their own colours use the shared ones). The colours apply to the preview, the video and
-  ASS/SRT exports.
+- **Per-singer colours**: each lyric row has a singer name and its own base/highlight/outline/glow
+  colours (rows without their own colours use the shared ones). The colours apply to the preview,
+  the video and ASS/SRT exports.
+- **Quick looks**: two presets taken from reference karaoke videos — *Neon pink + green* (upright,
+  green outline, pink glow) and *Pastel blue + pink* (italic, blue row 1, pink row 2, glow in the
+  row colour). **Apply** sets colours, outline, glow, font size and both row positions.
 - Effects: sweep, per word, fade in/out, roll, zoom, background dim.
 - **Next line**: the dim preview appears only in gaps between two lines on the same row. At the start
   of the song the row stays completely empty until the line's lead-in starts (default 5 seconds
@@ -415,7 +540,7 @@ Everything runs locally on your computer — no file is uploaded to any server.
 - **Ultimate Vocal Remover 6**: the app finds `UVR_CLI.exe` from an installed UVR 6
   (`%LOCALAPPDATA%\Programs\Ultimate Vocal Remover 6\`), reads the model list from UVR 6 itself
   (VR Arc, MDX-Net, Demucs…) and asks UVR 6 to separate. **Choose UVR_CLI.exe…** handles a custom
-  install location (remembered in `%APPDATA%\Karaoke Studio\stems.json`).
+  install location (remembered in `%APPDATA%\MuKaraMake\stems.json`).
 - **Built-in MDX-Net**: classic MDX-Net models run inside the app with `onnxruntime-node`; UVR is
   not needed for them.
 - Output files are saved in the Downloads folder as `<song name> (Vocals).mp3` and
@@ -440,13 +565,13 @@ Everything runs locally on your computer — no file is uploaded to any server.
   milliseconds and keeps the five module GUIDs (Fill, Signals, Mask, Zoom, CrossFade), so Sayatoo can
   open the file again.
 - **PNG** of the current frame.
-- **Project .karaoke.json**.
+- **Project .mukara** (the app's own file; Notepad shows only gibberish).
 
 ### Run the web build (dev)
 
 ```bash
 npm install
-npm run dev          # http://localhost:3000
+npm run web          # http://127.0.0.1:3000
 npm run build        # static build into dist/
 ```
 
@@ -469,6 +594,20 @@ Package the Windows portable build:
 ```bash
 npm run dist:win
 ```
+
+### Discord Rich Presence (PC build and web build)
+
+- With Discord open, your Discord profile shows **MuKaraMake** and the song you are working on: title,
+  artist and playback time. The welcome screen shows *At the welcome screen*. The app only talks to the
+  Discord client on this computer; nothing is sent to the internet.
+- Title and artist come from the **Song info & structure** card (`Tools → Song info & structure…`). With
+  no title, the profile shows the project name; with no artist, it shows *Making karaoke lyrics*.
+- Image: the profile uses the project cover when the cover is a public https link (a YouTube cover).
+  Turn it off in `Settings → General → Discord`. When off, or when the cover is a picture from this
+  computer, the profile shows the note icon of the app theme (`nenden` for dark, `nentrang` for light).
+- Web build: run `npm run web` and open http://127.0.0.1:3000 — the dev server relays the activity to
+  Discord. The static build has no Rich Presence.
+- The note icons live in **Rich Presence → Art Assets** of the app in the Discord Developer Portal.
 
 ### Making one song (5 steps)
 
@@ -508,7 +647,11 @@ src/
   App.tsx                 main application logic
   types.ts                data types + default style
   components/Welcome.tsx  welcome screen: quick actions + saved/unsaved projects
-  components/YouTubeDialog.tsx  browse YouTube, preview, download audio/video
+  components/YouTubeDialog.tsx  browse YouTube, preview, download audio/video, community lyrics
+  components/LyricsPreview.tsx   synced-lyrics preview over the YouTube player
+  lib/lyricsSources.ts          lyrics sources: Unison, Better Lyrics, BiniLyrics, LRCLIB
+  lib/projectFile.ts            read/write the .mukara project file: simple text scrambling (not encryption), old .karaoke.json still opens
+  components/AutoSyncDialog.tsx AI auto sync lyrics: paste lyrics to sync or turn audio into text
   components/StemDialog.tsx     vocal/instrumental separation: UVR 6 + MDX-Net models
   components/SongInfoDialog.tsx song info card + Structure parts
   components/WordEditDialog.tsx edit the text of one syllable
@@ -517,6 +660,7 @@ src/
   lib/library.ts          on-device project library (IndexedDB: saved projects + embedded media)
   lib/ytdlp.ts            data types + bridge to yt-dlp in Electron
   lib/stems.ts            data types + bridge to vocal separation in Electron
+  lib/autoSync.ts         AI lyric sync: engine types and bridge, heard-word matching, line building
   lib/renderer.ts         draw a karaoke frame on the canvas
   lib/songInfo.ts         draw the song info card and Structure tag images
   lib/midiOverlays.ts     falling-notes piano roll + pitch guide
@@ -564,7 +708,7 @@ npm install
 npm run dist:win
 ```
 
-Result: `release/Karaoke-Studio-<version>.exe` — a single portable executable (no install needed).
+Result: `release/MuKaraMake-<version>.exe` — a single portable executable (no install needed).
 It is not code-signed, so the first launch may show Windows SmartScreen: “More info → Run anyway”.
 The `release/win-unpacked/` folder holds the unpacked build if you want a faster start or to copy it
 elsewhere.
@@ -596,7 +740,7 @@ elsewhere.
   cross-fade, and the second colour stops of the stroke are kept as they are.
 - The project library and the draft use two separate IndexedDB databases; there is only one draft (the
   latest), deleted when a project is saved, on Discard, or when a new project is created. The chosen
-  yt-dlp path is stored in `%APPDATA%/Karaoke Studio/ytdlp.json`; the `UVR_CLI.exe` path is stored in
+  yt-dlp path is stored in `%APPDATA%/MuKaraMake/ytdlp.json`; the `UVR_CLI.exe` path is stored in
   `stems.json` in the same folder.
 - YouTube search uses `yt-dlp "ytsearch…" --dump-json`; downloads use `-x --audio-format …` for audio
   and `bv*+ba --merge-output-format` for video, with uniquely named temporary files so the result can
@@ -605,6 +749,13 @@ elsewhere.
   `UVR_CLI.exe separate --method <method> --model <name> --defaults --format MP3 --set mp3_bit_set=320k --output <temp folder> <file>`,
   copies the resulting MP3 files to Downloads and removes the temp folder. Classic MDX-Net models
   still run inside the Electron process with `onnxruntime-node`.
+- **AI lyric sync** runs `faster-whisper-xxl.exe -m <model> --model_dir <…> -l vi -f json -wt True
+  --vad_filter False -o <temp folder> -pp <audio>`, reads the JSON (word times) and aligns it with the pasted lyrics by
+  a global sequence alignment (Needleman–Wunsch) over normalised words; the logic lives in `src/lib/autoSync.ts` and
+  only uses types, so it can be checked on its own. Ideas were taken from nomadkaraoke/karaoke-gen (MIT),
+  theawaken1/airaoke (MIT) and osmanahmadxai/open-karaoke (MIT); the two repositories
+  tienqnguyen/Karaoke-Video-Maker-v4 and nomadkaraoke/karaoke-generator have no licence, so only ideas were
+  consulted and no code was copied.
 
 ### License
 

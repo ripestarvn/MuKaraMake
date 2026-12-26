@@ -63,7 +63,7 @@ export function backgroundReady(bg: BackgroundMedia): boolean {
 /* ------------------------------------------------------------- text layout */
 
 function fontString(style: Style, size: number): string {
-  return `${style.fontWeight} ${size}px "${style.fontFamily}", "Segoe UI", Arial, sans-serif`;
+  return `${style.italic ? 'italic ' : ''}${style.fontWeight} ${size}px "${style.fontFamily}", "Segoe UI", Arial, sans-serif`;
 }
 
 function layoutChars(
@@ -268,6 +268,38 @@ function drawLine(
     fontSize,
   );
 
+  // Neon glow: a soft halo in the glow colour sits under the outline and fill.
+  const glowBlur = style.glowBlur || 0;
+  if (style.glowEnabled && glowBlur > 0) {
+    ctx.save();
+    ctx.shadowColor = style.glowColor;
+    ctx.shadowBlur = glowBlur;
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = 0;
+    ctx.fillStyle = style.glowColor;
+    ctx.strokeStyle = style.glowColor;
+    ctx.lineJoin = 'round';
+    ctx.miterLimit = 2;
+    ctx.lineWidth =
+      style.strokeEnabled && style.strokeWidth > 0
+        ? style.strokeWidth * 2
+        : Math.max(1.5, fontSize * 0.05);
+    const halo = (txt: string, hx: number) => {
+      if (txt.trim()) ctx.strokeText(txt, hx, baseY);
+      ctx.fillText(txt, hx, baseY);
+    };
+    if (track === 0) {
+      halo(text, x0);
+    } else {
+      let gx = x0;
+      for (const c of chars) {
+        halo(c.ch, gx);
+        gx += c.adv;
+      }
+    }
+    ctx.restore();
+  }
+
   if (track === 0) {
     paint(ctx, text, x0, baseY, baseFill, style, true);
   } else {
@@ -294,8 +326,11 @@ function drawLine(
     }
     if (sweep > 0) {
       ctx.save();
+      // Italic glyphs lean right, so the clip starts a little left of the line.
+      const padLeft = style.italic ? fontSize * 0.28 : 4;
+      const padRight = style.italic ? fontSize * 0.28 : 0;
       ctx.beginPath();
-      ctx.rect(x0 - 4, baseY - fontSize, sweep + 4, fontSize * 2);
+      ctx.rect(x0 - padLeft, baseY - fontSize, sweep + padLeft + padRight, fontSize * 2);
       ctx.clip();
       ctx.shadowColor = 'transparent';
       ctx.shadowBlur = 0;

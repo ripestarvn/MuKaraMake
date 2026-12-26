@@ -29,7 +29,7 @@ export function MenuBar({ menus, documentName }: { menus: MenuDef[]; documentNam
     <div className="menubar" ref={ref}>
       <div className="brand">
         <span className="dot" />
-        Karaoke Studio
+        MuKaraMake
       </div>
       {menus.map((menu) => (
         <div

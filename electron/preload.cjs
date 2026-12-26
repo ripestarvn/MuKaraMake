@@ -9,6 +9,11 @@ contextBridge.exposeInMainWorld('karaokeRender', {
   cancel: (jobId) => ipcRenderer.invoke('render:cancel', jobId),
 });
 
+// Discord Rich Presence: the main process owns the socket to the Discord client.
+contextBridge.exposeInMainWorld('karaokePresence', {
+  set: (activity) => ipcRenderer.send('presence:set', activity),
+});
+
 // Save files on disk: the autosave draft and one file per saved project.
 contextBridge.exposeInMainWorld('karaokeDraft', {
   writeDraft: (text) => ipcRenderer.invoke('save:writeDraft', text),
@@ -36,6 +41,7 @@ contextBridge.exposeInMainWorld('karaokeFonts', {
 contextBridge.exposeInMainWorld('karaokeYtdlp', {
   probe: () => ipcRenderer.invoke('ytdlp:probe'),
   embedOrigin: () => ipcRenderer.invoke('embed:origin'),
+  capture: (rect) => ipcRenderer.invoke('embed:capture', rect),
   choose: () => ipcRenderer.invoke('ytdlp:choose'),
   search: (options) => ipcRenderer.invoke('ytdlp:search', options),
   download: (options) => ipcRenderer.invoke('ytdlp:download', options),
@@ -52,6 +58,12 @@ contextBridge.exposeInMainWorld('karaokeYtdlp', {
     ipcRenderer.on('ytdlp:done', handler);
     return () => ipcRenderer.removeListener('ytdlp:done', handler);
   },
+});
+
+// Community lyrics sources (Unison, Better Lyrics, BiniLyrics, LRCLIB): fetched
+// by the main process so the renderer can call them without CORS limits.
+contextBridge.exposeInMainWorld('karaokeLyrics', {
+  fetch: (url) => ipcRenderer.invoke('lyrics:fetch', url),
 });
 
 // Stem separation: MDX-Net models installed by Ultimate Vocal Remover.
@@ -71,5 +83,24 @@ contextBridge.exposeInMainWorld('karaokeStems', {
     const handler = (_event, payload) => callback(payload);
     ipcRenderer.on('stems:done', handler);
     return () => ipcRenderer.removeListener('stems:done', handler);
+  },
+});
+
+// AI lyric sync: the faster-whisper speech engine runs on this computer and
+// returns word-level times for the lyrics.
+contextBridge.exposeInMainWorld('karaokeAutoSync', {
+  probe: () => ipcRenderer.invoke('autosync:probe'),
+  choose: () => ipcRenderer.invoke('autosync:choose'),
+  start: (options) => ipcRenderer.invoke('autosync:start', options),
+  cancel: (jobId) => ipcRenderer.invoke('autosync:cancel', jobId),
+  onProgress: (callback) => {
+    const handler = (_event, payload) => callback(payload);
+    ipcRenderer.on('autosync:progress', handler);
+    return () => ipcRenderer.removeListener('autosync:progress', handler);
+  },
+  onDone: (callback) => {
+    const handler = (_event, payload) => callback(payload);
+    ipcRenderer.on('autosync:done', handler);
+    return () => ipcRenderer.removeListener('autosync:done', handler);
   },
 });

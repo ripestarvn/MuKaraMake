@@ -47,6 +47,10 @@ export interface RowLayout {
   baseColor2?: string;
   highlightColor?: string;
   highlightColor2?: string;
+  /** Per-row outline colour; overrides Style.strokeColor for this row only. */
+  strokeColor?: string;
+  /** Per-row glow colour; overrides Style.glowColor for this row only. */
+  glowColor?: string;
 }
 
 export interface Style {
@@ -55,6 +59,8 @@ export interface Style {
   fontFamily: string;
   fontSize: number;
   fontWeight: number;
+  /** Draw the text in italic. */
+  italic?: boolean;
   baseColor: string;
   highlightColor: string;
   strokeEnabled: boolean;
@@ -65,6 +71,11 @@ export interface Style {
   shadowBlur: number;
   shadowOffsetX: number;
   shadowOffsetY: number;
+  /** Draw a soft coloured halo around the text (neon look). */
+  glowEnabled: boolean;
+  glowColor: string;
+  /** Glow spread in pixels, like Canvas shadowBlur. */
+  glowBlur: number;
   align: Align;
   /** Anchor X in project pixels (center for "center" align, edge otherwise). */
   posX: number;
@@ -238,6 +249,10 @@ export interface Project {
   midi?: ProjectMidi;
   /** Song info card and structure tags. */
   songInfo?: SongInfo;
+  /** Cover picture of the project card: an image data URL or a YouTube thumbnail URL. */
+  cover?: string;
+  /** Singer or YouTube channel shown next to the title on the project card. */
+  artist?: string;
 }
 
 export interface BackgroundMedia {
@@ -254,6 +269,7 @@ export const DEFAULT_STYLE: Style = {
   fontFamily: 'Segoe UI',
   fontSize: 64,
   fontWeight: 700,
+  italic: false,
   baseColor: '#ffffff',
   highlightColor: '#2f7bff',
   strokeEnabled: true,
@@ -264,6 +280,9 @@ export const DEFAULT_STYLE: Style = {
   shadowBlur: 12,
   shadowOffsetX: 0,
   shadowOffsetY: 6,
+  glowEnabled: false,
+  glowColor: '#ff3df0',
+  glowBlur: 14,
   align: 'center',
   posX: 960,
   posY: 820,
@@ -346,12 +365,16 @@ export function cloneRows(rows: Style['rows']): Style['rows'] {
 export function resolveRowStyle(style: Style, row: LyricRow): Style {
   const own = style.rows?.[row];
   if (!own) return style;
-  if (!own.baseColor && !own.baseColor2 && !own.highlightColor && !own.highlightColor2) return style;
+  const ownColour =
+    own.baseColor || own.baseColor2 || own.highlightColor || own.highlightColor2;
+  if (!ownColour && !own.strokeColor && !own.glowColor) return style;
   return {
     ...style,
     baseColor: own.baseColor ?? style.baseColor,
     baseColor2: own.baseColor2 ?? style.baseColor2,
     highlightColor: own.highlightColor ?? style.highlightColor,
     highlightColor2: own.highlightColor2 ?? style.highlightColor2,
+    strokeColor: own.strokeColor ?? style.strokeColor,
+    glowColor: own.glowColor ?? style.glowColor,
   };
 }
