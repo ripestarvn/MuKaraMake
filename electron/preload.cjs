@@ -37,6 +37,11 @@ contextBridge.exposeInMainWorld('karaokeFonts', {
   list: () => ipcRenderer.invoke('fonts:list'),
 });
 
+// Kana readings for kanji (offline Kuromoji analyzer in the main process).
+contextBridge.exposeInMainWorld('karaokeJapanese', {
+  readings: (texts) => ipcRenderer.invoke('japanese:readings', texts),
+});
+
 // YouTube: search / browse and download audio or video with yt-dlp.
 contextBridge.exposeInMainWorld('karaokeYtdlp', {
   probe: () => ipcRenderer.invoke('ytdlp:probe'),
@@ -64,6 +69,11 @@ contextBridge.exposeInMainWorld('karaokeYtdlp', {
 // by the main process so the renderer can call them without CORS limits.
 contextBridge.exposeInMainWorld('karaokeLyrics', {
   fetch: (url) => ipcRenderer.invoke('lyrics:fetch', url),
+});
+
+// Guide looks sync: the main process reads the four karaoke tutorial pages.
+contextBridge.exposeInMainWorld('karaokeSources', {
+  fetch: (url) => ipcRenderer.invoke('sources:fetch', url),
 });
 
 // Stem separation: MDX-Net models installed by Ultimate Vocal Remover.

@@ -1,25 +1,37 @@
 import { memo, useEffect, useState } from 'react';
 import { rowOf, type Line } from '../types';
 import { formatTime, parseTime } from '../lib/utils';
+import { t } from '../lib/i18n';
 
-function TimeField({ value, onChange }: { value: number; onChange: (v: number) => void }) {
-  const [text, setText] = useState(formatTime(value));
-  useEffect(() => setText(formatTime(value)), [value]);
+function TimeField({
+  value,
+  onChange,
+  untimed,
+}: {
+  value: number;
+  onChange: (v: number) => void;
+  untimed?: boolean;
+}) {
+  const shown = untimed ? '' : formatTime(value);
+  const [text, setText] = useState(shown);
+  useEffect(() => setText(shown), [shown]);
   return (
     <input
       className="time"
       value={text}
+      placeholder={untimed ? 'untimed' : undefined}
+      title={untimed ? 'Not on the timeline yet — type a time or use Line tap.' : undefined}
       spellCheck={false}
       onChange={(e) => setText(e.target.value)}
       onBlur={() => {
         const v = parseTime(text);
-        if (v == null) setText(formatTime(value));
+        if (v == null) setText(shown);
         else onChange(v);
       }}
       onKeyDown={(e) => {
         if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
         if (e.key === 'Escape') {
-          setText(formatTime(value));
+          setText(shown);
           (e.target as HTMLInputElement).blur();
         }
       }}
@@ -78,8 +90,10 @@ export const LyricList = memo(function LyricList(props: Props) {
             <br />
             <br />
             • <b>Paste</b> a lyric sheet, or use <b>File → Import Lyrics</b> for SRT / LRC / TTML.
-            <br />• Add a line with <b>+</b>, then place the playhead and press <kbd>Enter</kbd> in
-            Tap&nbsp;Sync mode to time each line.
+            <br />            • {t('Add a line with')} <b>+</b>.{' '}
+            {t(
+              'Select the first line, press Record, then press Space for each word as you hear it; hold Space at the end of the line.',
+            )}
             <br />• Use <b>Syllables</b> to give every word its own karaoke time.
           </div>
         )}
@@ -104,8 +118,8 @@ export const LyricList = memo(function LyricList(props: Props) {
             >
               {rowOf(line) + 1}
             </button>
-            <TimeField value={line.start} onChange={(v) => props.onUpdate(line.id, { start: v })} />
-            <TimeField value={line.end} onChange={(v) => props.onUpdate(line.id, { end: v })} />
+            <TimeField untimed={line.untimed} value={line.start} onChange={(v) => props.onUpdate(line.id, { start: v })} />
+            <TimeField untimed={line.untimed} value={line.end} onChange={(v) => props.onUpdate(line.id, { end: v })} />
             <input
               value={line.text}
               spellCheck={false}

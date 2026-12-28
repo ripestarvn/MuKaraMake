@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { fontBridgeAvailable, loadInstalledFonts } from '../lib/fonts';
 import { setLang, useLang } from '../lib/i18n';
-import type { AppSettings } from '../lib/settings';
+import { isThemeName, THEMES, type AppSettings } from '../lib/settings';
 import { midiViewOf, type MidiView, type Project } from '../types';
 
 interface Props {
@@ -120,10 +120,15 @@ export function SettingsDialog({
             <Setting label="Theme">
               <select
                 value={settings.theme}
-                onChange={(e) => onSettings({ theme: e.target.value === 'light' ? 'light' : 'dark' })}
+                onChange={(e) => {
+                  if (isThemeName(e.target.value)) onSettings({ theme: e.target.value });
+                }}
               >
-                <option value="dark">Dark</option>
-                <option value="light">Light</option>
+                {THEMES.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.label}
+                  </option>
+                ))}
               </select>
             </Setting>
             <Setting label="Discord">

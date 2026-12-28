@@ -200,7 +200,7 @@ export async function renderVideoFfmpeg(
   const bridge = window.karaokeRender;
   if (!bridge) throw new Error('ffmpeg rendering is only available in the desktop app.');
   if (!engine.hasAudio) throw new Error('Import an audio file first.');
-  if (!project.lines.length) throw new Error('Add lyrics before rendering a video.');
+  if (!project.lines.some((l) => !l.untimed && l.text.trim())) throw new Error('Time at least one lyric line before rendering a video.');
 
   const duration = Math.max(0.2, engine.duration);
   const fps = Math.max(1, Math.round(options.fps || 30));
@@ -236,28 +236,66 @@ export async function renderVideoFfmpeg(
 
   await preloadSongInfo(project.songInfo);
 
+  // A few frames stay in flight between the canvas and ffmpeg, so drawing the
+  // next frame overlaps with the encoder working on the previous ones. The
+  // frames and the encoder settings are unchanged: only the waiting is gone.
+  const frameBytes = width * height * 4;
+  const inFlightLimit = Math.max(2, Math.min(4, Math.floor((128 * 1024 * 1024) / frameBytes)));
+  const inFlight: Promise<{ ok: boolean; error?: string }>[] = [];
+  let lastProgressAt = 0;
+  let pendingSeek: Promise<void> | null = renderVideo ? seekVideo(renderVideo, 0) : null;
+
   try {
     const total = Math.max(1, Math.round(duration * fps));
     for (let i = 0; i < total; i++) {
       if (options.signal?.cancelled) {
+        await Promise.allSettled(inFlight);
         await bridge.cancel(jobId).catch(() => undefined);
         return { canceled: true };
       }
       const time = Math.min(duration, i / fps);
-      if (renderVideo) await seekVideo(renderVideo, time);
+      if (pendingSeek) {
+        await pendingSeek;
+        pendingSeek = null;
+      }
       drawFrame(ctx, project, frameBg, time, { solid: true, scale });
       // Raw pixels keep the browser out of the encoding path and are not affected
       // by the throttling Chromium applies to canvas encoders in background tabs.
       const image = ctx.getImageData(0, 0, width, height);
-      const res = await bridge.frame(jobId, new Uint8Array(image.data.buffer));
+      // Seek the background video for the next frame now, so the decoder works
+      // while this frame is sent to ffmpeg and encoded.
+      if (renderVideo && i + 1 < total) {
+        pendingSeek = seekVideo(renderVideo, Math.min(duration, (i + 1) / fps));
+      }
+      inFlight.push(
+        bridge.frame(jobId, new Uint8Array(image.data.buffer)).catch((err: unknown) => ({
+          ok: false,
+          error: err instanceof Error ? err.message : 'ffmpeg frame failed.',
+        })),
+      );
+      // Keep at most inFlightLimit frames queued; drop to the next oldest result.
+      if (inFlight.length >= inFlightLimit) {
+        const res = await inFlight.shift()!;
+        if (!res.ok) throw new Error(res.error || 'ffmpeg rejected a frame.');
+      }
+      // The progress window only needs a few updates a second; fewer redraws of
+      // the editor leave more time for rendering.
+      const now = performance.now();
+      if (i + 1 === total || now - lastProgressAt >= 80) {
+        lastProgressAt = now;
+        options.onProgress?.((i + 1) / total);
+      }
+    }
+    while (inFlight.length) {
+      const res = await inFlight.shift()!;
       if (!res.ok) throw new Error(res.error || 'ffmpeg rejected a frame.');
-      options.onProgress?.((i + 1) / total);
     }
     const done = await bridge.finish(jobId);
     if (done.canceled) return { canceled: true };
     if (!done.ok || !done.path) throw new Error(done.error || 'ffmpeg failed.');
     return { path: done.path };
   } catch (e) {
+    await Promise.allSettled(inFlight);
     await bridge.cancel(jobId).catch(() => undefined);
     throw e;
   } finally {

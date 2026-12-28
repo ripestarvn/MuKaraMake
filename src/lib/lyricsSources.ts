@@ -5,7 +5,7 @@
  * a proper User-Agent); in a plain browser build the same URLs are fetched
  * directly when the service allows it.
  */
-import { distributeWords, parseLRC, parsePlainText, parseTTML, withSyllableWords } from './parsers';
+import { parseLRC, parsePlainText, parseTTML, withSyllableWords } from './parsers';
 import type { Line } from '../types';
 
 export type LyricsSourceId = 'unison' | 'betterlyrics' | 'binilyrics' | 'lrclib';
@@ -478,13 +478,9 @@ export async function loadCandidateText(candidate: LyricsCandidate): Promise<str
   return '';
 }
 
-/** Parse a candidate's body into editor lines. Plain lyrics get 3-second slots. */
+/** Parse a candidate's body into editor lines. Plain lyrics stay untimed (list only). */
 export function candidateToLines(candidate: LyricsCandidate, text: string): Line[] {
   if (candidate.format === 'ttml') return withSyllableWords(parseTTML(text));
   if (candidate.format === 'lrc') return withSyllableWords(parseLRC(text));
-  return parsePlainText(text).map((line, i) => {
-    const start = i * 3;
-    const end = start + 2.6;
-    return { ...line, start, end, words: distributeWords(line.text, start, end) };
-  });
+  return parsePlainText(text);
 }

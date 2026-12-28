@@ -180,6 +180,59 @@ ipcMain.handle('fonts:list', () => {
   }
 });
 
+/* ------------------------------------------------------- Japanese readings */
+
+/**
+ * Offline kana readings for kanji, so the romaji line never keeps kanji that
+ * the user did not annotate. Kuromoji ships its dictionary in the package
+ * (node_modules/kuromoji/dict); nothing leaves the computer.
+ */
+let japaneseTokenizer = null;
+let japaneseTokenizerPromise = null;
+
+function japaneseTokenizerReady() {
+  if (japaneseTokenizer) return Promise.resolve(japaneseTokenizer);
+  if (!japaneseTokenizerPromise) {
+    japaneseTokenizerPromise = new Promise((resolve, reject) => {
+      try {
+        const kuromoji = require('kuromoji');
+        const dicPath = path.join(path.dirname(require.resolve('kuromoji/package.json')), 'dict');
+        kuromoji.builder({ dicPath }).build((err, tokenizer) => {
+          if (err) {
+            japaneseTokenizerPromise = null;
+            reject(err);
+            return;
+          }
+          japaneseTokenizer = tokenizer;
+          resolve(tokenizer);
+        });
+      } catch (err) {
+        japaneseTokenizerPromise = null;
+        reject(err);
+      }
+    });
+  }
+  return japaneseTokenizerPromise;
+}
+
+ipcMain.handle('japanese:readings', async (_event, texts) => {
+  const list = Array.isArray(texts)
+    ? texts.filter((t) => typeof t === 'string' && t).slice(0, 120)
+    : [];
+  if (!list.length) return { ok: true, items: [] };
+  try {
+    const tokenizer = await japaneseTokenizerReady();
+    const items = list.map((text) =>
+      tokenizer
+        .tokenize(text.slice(0, 500))
+        .map((t) => ({ s: t.surface_form || '', r: t.reading || '' })),
+    );
+    return { ok: true, items };
+  } catch (e) {
+    return { ok: false, items: [], error: e.message };
+  }
+});
+
 /* --------------------------------------------------------------- YouTube */
 
 /**
@@ -340,6 +393,54 @@ function findExecutable(name) {
   return null;
 }
 
+/**
+ * YouTube links used for downloads, kept for a short while in the temp folder
+ * (newest 40 files). The renderer uses them to show the video thumbnail in the
+ * project, the music player and Discord Rich Presence.
+ */
+const ytdlpLinksFile = () => path.join(os.tmpdir(), 'mukaramake-ytdlp-links.json');
+
+function readYtdlpLinks() {
+  try {
+    return JSON.parse(fs.readFileSync(ytdlpLinksFile(), 'utf8')) || {};
+  } catch {
+    return {};
+  }
+}
+
+function cleanYtdlpSource(input) {
+  if (!input || typeof input !== 'object') return null;
+  const text = (value, max) => (typeof value === 'string' ? value.trim().slice(0, max) : '');
+  const videoId = text(input.videoId || input.id, 32);
+  const url = text(input.url, 512) || (videoId ? `https://www.youtube.com/watch?v=${videoId}` : '');
+  const thumbnail = text(input.thumbnail, 512) || (videoId ? `https://i.ytimg.com/vi/${videoId}/hq720.jpg` : '');
+  if (!url && !thumbnail) return null;
+  return {
+    url,
+    videoId,
+    title: text(input.title, 200),
+    channel: text(input.channel, 200),
+    thumbnail,
+    savedAt: Date.now(),
+  };
+}
+
+function rememberYtdlpSource(file, source) {
+  if (!file || !source) return;
+  try {
+    const all = readYtdlpLinks();
+    all[file] = source;
+    const files = Object.keys(all);
+    if (files.length > 40) {
+      files.sort((a, b) => (Number(all[b]?.savedAt) || 0) - (Number(all[a]?.savedAt) || 0));
+      for (const old of files.slice(40)) delete all[old];
+    }
+    fs.writeFileSync(ytdlpLinksFile(), JSON.stringify(all, null, 2), 'utf8');
+  } catch {
+    /* the temp cache only helps the thumbnail; a lost entry costs nothing */
+  }
+}
+
 const ytdlpSettingsFile = () => path.join(app.getPath('userData'), 'ytdlp.json');
 
 function readYtdlpSettings() {
@@ -487,13 +588,24 @@ ipcMain.handle('ytdlp:search', async (_event, opts) => {
       const entry = JSON.parse(line);
       const id = String(entry.id || '');
       if (id.length !== 11) continue;
+      // yt-dlp's search entries carry the signed hq720 thumbnail link
+      // (https://i.ytimg.com/vi/<id>/hq720.jpg?sqp=…&rs=…). Prefer that link,
+      // the same one the YouTube page uses, so Discord can show it too.
+      const thumbs = Array.isArray(entry.thumbnails) ? entry.thumbnails : [];
+      const jpgs = thumbs.filter(
+        (t) => t && typeof t.url === 'string' && /\.jpe?g(?:\?|$)/i.test(t.url),
+      );
+      const best =
+        jpgs.find((t) => /maxresdefault/i.test(t.url)) ||
+        jpgs.find((t) => /hq720/i.test(t.url)) ||
+        jpgs[jpgs.length - 1];
       items.push({
         id,
         title: String(entry.title || id),
         channel: String(entry.channel || entry.uploader || ''),
         duration: Number(entry.duration) || 0,
         views: Number(entry.view_count) || 0,
-        thumbnail: `https://i.ytimg.com/vi/${id}/mqdefault.jpg`,
+        thumbnail: best ? String(best.url) : `https://i.ytimg.com/vi/${id}/hq720.jpg`,
       });
     } catch {
       /* a non-JSON banner line */
@@ -516,6 +628,10 @@ ipcMain.handle('ytdlp:download', async (event, opts) => {
     .toLowerCase()
     .replace(/[^a-z0-9]/g, '');
   const height = Math.max(144, Math.min(2160, Number(opts?.height) || 1080));
+  const source = cleanYtdlpSource({
+    ...(opts?.source && typeof opts.source === 'object' ? opts.source : {}),
+    url: (opts?.source && typeof opts.source.url === 'string' && opts.source.url) || url,
+  });
   const ffmpeg = ffmpegLocation();
   if (!ffmpeg) return { ok: false, error: 'ffmpeg is needed to convert downloads and was not found.' };
 
@@ -627,10 +743,11 @@ ipcMain.handle('ytdlp:download', async (event, opts) => {
       }
     }
     const ok = code === 0 && !job.canceled && !!file;
+    if (ok) rememberYtdlpSource(file, source);
     if (!job.sender.isDestroyed()) {
       job.sender.send('ytdlp:done',
         ok
-          ? { jobId, ok: true, path: file, name: path.basename(file) }
+          ? { jobId, ok: true, path: file, name: path.basename(file), source: source || undefined }
           : {
               jobId,
               ok: false,
@@ -787,6 +904,90 @@ function fetchLyricsText(url, redirects = 3) {
 }
 
 ipcMain.handle('lyrics:fetch', (_event, url) => fetchLyricsText(String(url || '')));
+
+/* ------------------------------------------------------- guide looks sync */
+
+/** Help articles the bundled karaoke looks were written from. Read only. */
+const GUIDE_HOSTS = new Set([
+  'chiaseall.com',
+  'www.chiaseall.com',
+  'chiasekinhnghiemdotcom.blogspot.com',
+]);
+
+/** Fetch a guide page in the main process (no CORS) so the renderer can check the four sources. */
+function fetchGuideText(url, redirects = 3) {
+  return new Promise((resolve) => {
+    let target;
+    try {
+      target = new URL(url);
+    } catch {
+      resolve({ ok: false, status: 0, text: '', error: 'Invalid guide URL.' });
+      return;
+    }
+    if (target.protocol !== 'https:' || !GUIDE_HOSTS.has(target.hostname)) {
+      resolve({ ok: false, status: 0, text: '', error: 'That guide host is not allowed.' });
+      return;
+    }
+    const req = https.get(
+      target,
+      {
+        headers: {
+          'User-Agent': `MuKaraMake/${app.getVersion()} (https://github.com/ripestarvn/Karaoke-Studio)`,
+          Accept: 'text/html,application/xhtml+xml,*/*',
+          'Accept-Language': 'vi,en;q=0.8',
+        },
+      },
+      (res) => {
+        const status = res.statusCode || 0;
+        const location = res.headers.location;
+        if (status >= 300 && status < 400 && location && redirects > 0) {
+          res.resume();
+          let next;
+          try {
+            next = new URL(location, target).toString();
+          } catch {
+            next = '';
+          }
+          if (!next) resolve({ ok: false, status, text: '', error: 'Bad redirect from the guide.' });
+          else resolve(fetchGuideText(next, redirects - 1));
+          return;
+        }
+        let size = 0;
+        let body = '';
+        let done = false;
+        res.setEncoding('utf8');
+        res.on('data', (chunk) => {
+          if (done) return;
+          size += chunk.length;
+          if (size > 3 * 1024 * 1024) {
+            done = true;
+            req.destroy();
+            resolve({ ok: false, status, text: '', error: 'The guide page is too large.' });
+            return;
+          }
+          body += chunk;
+        });
+        res.on('end', () => {
+          if (done) return;
+          done = true;
+          resolve({ ok: status >= 200 && status < 300, status, text: body });
+        });
+        res.on('error', (err) => {
+          if (done) return;
+          done = true;
+          resolve({ ok: false, status, text: '', error: err.message });
+        });
+      },
+    );
+    req.setTimeout(15000, () => {
+      req.destroy();
+      resolve({ ok: false, status: 0, text: '', error: 'The guide did not answer in time.' });
+    });
+    req.on('error', (err) => resolve({ ok: false, status: 0, text: '', error: err.message }));
+  });
+}
+
+ipcMain.handle('sources:fetch', (_event, url) => fetchGuideText(String(url || '')));
 
 /* --------------------------------------------------------------- stems */
 
@@ -1668,17 +1869,23 @@ ipcMain.handle('render:frame', async (_event, jobId, frame) => {
   if (buffer.length !== job.frameBytes) return { ok: false, error: 'Frame has the wrong size.' };
   if (job.proc.exitCode !== null) return { ok: false, error: job.stderr || 'ffmpeg stopped.' };
   // Respect backpressure so a slow encoder does not balloon memory.
-  const writable = job.proc.stdin.write(buffer);
-  if (!writable) {
-    await new Promise((resolve) => {
-      const done = () => {
-        job.proc.stdin.off('drain', done);
-        job.proc.stdin.off('close', done);
-        resolve();
-      };
-      job.proc.stdin.once('drain', done);
-      job.proc.stdin.once('close', done);
-    });
+  try {
+    const writable = job.proc.stdin.write(buffer);
+    if (!writable) {
+      await new Promise((resolve) => {
+        const done = () => {
+          job.proc.stdin.off('drain', done);
+          job.proc.stdin.off('close', done);
+          job.proc.stdin.off('error', done);
+          resolve();
+        };
+        job.proc.stdin.once('drain', done);
+        job.proc.stdin.once('close', done);
+        job.proc.stdin.once('error', done);
+      });
+    }
+  } catch (e) {
+    return { ok: false, error: (e && e.message) || 'ffmpeg stopped.' };
   }
   return { ok: true };
 });

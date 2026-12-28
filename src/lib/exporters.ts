@@ -1,14 +1,15 @@
 import { resolveRowStyle, rowOf, type Align, type Line, type LyricRow, type Project } from '../types';
 import { arrangeRows, formatLrcTime, formatTimecode } from './utils';
 import { alignWords, distributeWords } from './parsers';
+import { stripRuby } from './japanese';
 
 const escXml = (s: string): string =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 export function toSRT(lines: Line[]): string {
   return lines
-    .filter((l) => l.text.trim())
-    .map((l, i) => `${i + 1}\n${formatTimecode(l.start)} --> ${formatTimecode(l.end)}\n${l.text}\n`)
+    .filter((l) => !l.untimed && l.text.trim())
+    .map((l, i) => `${i + 1}\n${formatTimecode(l.start)} --> ${formatTimecode(l.end)}\n${stripRuby(l.text)}\n`)
     .join('\n');
 }
 
@@ -17,13 +18,13 @@ export function toLRC(lines: Line[], project?: Project): string {
   if (project?.title) head.push(`[ti:${project.title}]`);
   head.push('[by:MuKaraMake]');
   const body = lines
-    .filter((l) => l.text.trim())
+    .filter((l) => !l.untimed && l.text.trim())
     .map((l) => {
       if (l.words.length > 1) {
-        const inner = l.words.map((w) => `<${formatLrcTime(w.start)}>${w.text}`).join('');
+        const inner = l.words.map((w) => `<${formatLrcTime(w.start)}>${stripRuby(w.text)}`).join('');
         return `[${formatLrcTime(l.start)}]${inner}`;
       }
-      return `[${formatLrcTime(l.start)}]${l.text}`;
+      return `[${formatLrcTime(l.start)}]${stripRuby(l.text)}`;
     });
   return [...head, ...body].join('\n') + '\n';
 }
@@ -35,7 +36,7 @@ export function toLRC(lines: Line[], project?: Project): string {
  * line start.
  */
 export function toKRC(lines: Line[], project: Project): string {
-  const items = [...lines].filter((l) => l.text.trim()).sort((a, b) => a.start - b.start);
+  const items = [...lines].filter((l) => !l.untimed && l.text.trim()).sort((a, b) => a.start - b.start);
   const total = Math.round(Math.max(0, ...items.map((l) => l.end)) * 1000);
   const head = [
     `[ti:${project.title || 'Karaoke'}]`,
@@ -49,12 +50,13 @@ export function toKRC(lines: Line[], project: Project): string {
   const body = items.map((l) => {
     const start = Math.max(0, Math.round(l.start * 1000));
     const dur = Math.max(1, Math.round((l.end - l.start) * 1000));
-    const words = l.words.length > 1 ? l.words : distributeWords(l.text, l.start, l.end);
+    const words =
+      l.words.length > 1 ? l.words : distributeWords(stripRuby(l.text), l.start, l.end);
     const inner = words
       .map((w) => {
         const ws = Math.max(0, Math.round((w.start - l.start) * 1000));
         const wd = Math.max(1, Math.round((w.end - w.start) * 1000));
-        const clean = w.text.replace(/[<>]/g, '');
+        const clean = stripRuby(w.text).replace(/[<>]/g, '');
         return `<${ws},${wd},0>${clean}`;
       })
       .join('');
@@ -71,10 +73,10 @@ export function toSRTStyled(lines: Line[], project: Project): string {
   const st = project.style;
   const face = escXml(st.fontFamily);
   return lines
-    .filter((l) => l.text.trim())
+    .filter((l) => !l.untimed && l.text.trim())
     .map((l, i) => {
       const row = resolveRowStyle(st, rowOf(l));
-      const text = escXml(l.text);
+      const text = escXml(stripRuby(l.text));
       const styled = `<font color="${row.baseColor}" face="${face}">${text}</font>`;
       const body = st.fontWeight >= 600 ? `<b>${styled}</b>` : styled;
       return `${i + 1}\n${formatTimecode(l.start)} --> ${formatTimecode(l.end)}\n${body}\n`;
@@ -117,9 +119,10 @@ const assText = (s: string): string => s.replace(/\\/g, '').replace(/[{}]/g, '')
  * spaces between karaoke runs, and joining them produced "Mỗiđêmdài…".
  */
 function assKaraoke(line: Line): string {
-  const words = line.words.length > 1 ? line.words : distributeWords(line.text, line.start, line.end);
+  const baseText = stripRuby(line.text);
+  const words = line.words.length > 1 ? line.words : distributeWords(baseText, line.start, line.end);
   const pairs = words
-    .map((word) => ({ word, label: word.text.replace(/\s+/g, ' ').trim() }))
+    .map((word) => ({ word, label: stripRuby(word.text).replace(/\s+/g, ' ').trim() }))
     .filter((p) => p.label !== '');
   const parts: string[] = [];
   let clock = line.start;
@@ -131,7 +134,7 @@ function assKaraoke(line: Line): string {
   };
 
   const walk = alignWords(
-    line.text,
+    baseText,
     pairs.map((p) => p.label),
   );
   if (!walk) {
@@ -174,7 +177,7 @@ function exportRows(lines: Line[]): Map<string, LyricRow> {
  */
 export function toASS(lines: Line[], project: Project): string {
   const st = project.style;
-  const items = [...lines].filter((l) => l.text.trim()).sort((a, b) => a.start - b.start);
+  const items = [...lines].filter((l) => !l.untimed && l.text.trim()).sort((a, b) => a.start - b.start);
   const shadow = st.shadowEnabled
     ? Math.max(1, Math.round((Math.abs(st.shadowOffsetX) + Math.abs(st.shadowOffsetY) + st.shadowBlur / 4) / 2))
     : 0;
@@ -238,7 +241,7 @@ export function toASS(lines: Line[], project: Project): string {
     if (prev && prevRow != null && prevRow !== at.row && prev.start < line.start - 0.2) {
       events.push(
         `Dialogue: 0,${assTime(prev.start)},${assTime(line.start)},${at.styleName},,0,0,0,,` +
-          `{${placement}\\alpha&H80&\\fscx70\\fscy70\\fad(120,0)}${assText(line.text)}`,
+          `{${placement}\\alpha&H80&\\fscx70\\fscy70\\fad(120,0)}${assText(stripRuby(line.text))}`,
       );
     }
 
@@ -272,14 +275,14 @@ export function toASS(lines: Line[], project: Project): string {
 export function toTTML(lines: Line[], project: Project): string {
   const st = project.style;
   const body = lines
-    .filter((l) => l.text.trim())
+    .filter((l) => !l.untimed && l.text.trim())
     .map((l) => {
       const inner =
         l.words.length > 1
           ? l.words
-              .map((w) => `<span begin="${formatTimecode(w.start)}" end="${formatTimecode(w.end)}">${escXml(w.text)}</span>`)
+              .map((w) => `<span begin="${formatTimecode(w.start)}" end="${formatTimecode(w.end)}">${escXml(stripRuby(w.text))}</span>`)
               .join(' ')
-          : escXml(l.text);
+          : escXml(stripRuby(l.text));
       return `      <p begin="${formatTimecode(l.start)}" end="${formatTimecode(l.end)}">${inner}</p>`;
     })
     .join('\n');

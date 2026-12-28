@@ -1,12 +1,48 @@
 import type { MidiView, Style } from '../types';
 
+/** Interface colours. `dark` and `light` are the original looks; the rest follow the reference pictures. */
+export type ThemeName =
+  | 'dark'
+  | 'light'
+  | 'mist'
+  | 'pastel'
+  | 'mint'
+  | 'peach'
+  | 'sky'
+  | 'coral'
+  | 'slate'
+  | 'midnight';
+
+/** Every theme in menu order, with its English name and whether it uses dark colour tokens. */
+export const THEMES: { id: ThemeName; label: string; dark: boolean }[] = [
+  { id: 'dark', label: 'Dark', dark: true },
+  { id: 'light', label: 'Light', dark: false },
+  { id: 'mist', label: 'Soft glow', dark: false },
+  { id: 'pastel', label: 'Cotton pink', dark: false },
+  { id: 'mint', label: 'Mint cream', dark: false },
+  { id: 'peach', label: 'Peach cream', dark: false },
+  { id: 'sky', label: 'Blue sky', dark: false },
+  { id: 'coral', label: 'Coral night', dark: true },
+  { id: 'slate', label: 'Slate night', dark: true },
+  { id: 'midnight', label: 'Midnight blue', dark: true },
+];
+
+export function isThemeName(value: unknown): value is ThemeName {
+  return THEMES.some((t) => t.id === value);
+}
+
+/** Dark themes use the dark note icon on Discord and the dark app cover. */
+export function isDarkTheme(theme: ThemeName): boolean {
+  return THEMES.find((t) => t.id === theme)?.dark ?? true;
+}
+
 /**
  * Preferences that outlive one project: the defaults a new project starts
  * with, plus the two MIDI overlays. They are stored on this computer.
  */
 export interface AppSettings {
-  /** Interface colours: the original dark look, or the white (light) look. */
-  theme: 'dark' | 'light';
+  /** Interface colours. */
+  theme: ThemeName;
   /** Font a new project starts with. */
   defaultFont: string;
   /** Canvas colour when there is no background picture or video. */
@@ -53,7 +89,7 @@ export function loadSettings(): AppSettings {
     if (!raw) return { ...DEFAULT_SETTINGS };
     const saved = JSON.parse(raw) as Partial<AppSettings> & { showMidiVisualizer?: boolean };
     return {
-      theme: saved.theme === 'light' ? 'light' : 'dark',
+      theme: isThemeName(saved.theme) ? saved.theme : 'dark',
       defaultFont:
         typeof saved.defaultFont === 'string' && saved.defaultFont.trim()
           ? saved.defaultFont

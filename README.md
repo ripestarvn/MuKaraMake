@@ -37,6 +37,10 @@ Toàn bộ xử lý diễn ra cục bộ trên máy — không upload file lên 
   độ phân giải tới 4K — dùng làm nền động). Có thanh tiến độ, huỷ giữa chừng, và nút
   **Use as audio** / **Use as background video** để đưa file vừa tải vào project ngay.
 - File tải về nằm trong thư mục **Downloads** của máy; nút **Open folder** mở đúng chỗ.
+- Link dùng để tải được lưu tạm (40 lần tải gần nhất trong `%TEMP%\mukaramake-ytdlp-links.json` và
+  trong dự án). Thumbnail của video (`i.ytimg.com/vi/<id>/hq720.jpg…`, lấy từ kết quả tìm kiếm của
+  yt-dlp) được dùng làm bìa dự án, ảnh trong trình phát nhạc xem lời, ảnh nền khi mở dự án chưa có
+  nền, và ảnh Rich Presence trên Discord.
 - Tải xuống dùng **yt-dlp** có sẵn trên máy (bản cài bằng `pip install -U yt-dlp` hoặc `yt-dlp.exe` trên
   PATH). App tự dò; nếu không thấy sẽ có nút **Choose yt-dlp.exe…** để chỉ đường một lần (được ghi nhớ).
   Việc chuyển định dạng dùng ffmpeg đi kèm app (hoặc ffmpeg trên PATH).
@@ -60,6 +64,8 @@ Toàn bộ xử lý diễn ra cục bộ trên máy — không upload file lên 
 - Nhạc nền: MP3, WAV, M4A, OGG, FLAC, AAC (giải mã bằng Web Audio, có waveform thật).
 - Ảnh nền (JPG/PNG/WebP/GIF) hoặc video nền (MP4/WebM/MOV tuỳ codec trình duyệt hỗ trợ).
 - Lời: dán trực tiếp, hoặc nhập file **SRT, LRC (kể cả enhanced LRC), KRC, TTML/DFXP/XML, KAS, TXT**.
+- Lời dán tay (chữ trơn) chưa có giờ chỉ nằm trong bảng lời, chưa hiện trên timeline, bản xem trước
+  và video cho tới khi được canh giờ (Record, Line tap, Word tap hoặc Auto spread).
 - File **KAS** (project Sayatoo KaraTitleMaker2, JSON UTF-16LE): đọc cả lời theo từng âm tiết lẫn
   style, bố cục 2 hàng và 5 module hiệu ứng; xuất ngược lại giữ nguyên GUID để Sayatoo mở được.
 - File **MIDI / KAR** (`.mid`, `.midi`, `.kar`): hộp thoại nhập hiện danh sách **kênh** kèm tên track
@@ -90,10 +96,17 @@ Toàn bộ xử lý diễn ra cục bộ trên máy — không upload file lên 
   `saves\autosave.mukara` và mỗi lần `Ctrl+S` một tệp `saves\<tên bài>.mukara` — trong
   `%APPDATA%\MuKaraMake`, nên tắt máy mở lại vẫn còn. Cả hai dùng định dạng `.mukara` ở trên.
   `File → Open save folder` mở thư mục đó; `File → Open project file…` mở lại tệp đã lưu.
-- **Giao diện trắng**: `Settings (Ctrl+,) → Theme → Light` đổi cả app sang nền trắng (kể cả timeline
-  và bố cục điện thoại); chọn `Dark` để trở lại nền tối như cũ. Lựa chọn được nhớ trên máy này.
+- **Giao diện**: `Settings (Ctrl+,) → Theme` đổi màu cả app (kể cả timeline và bố cục điện thoại).
+  Có `Dark` và `Light` như cũ, thêm 5 kiểu sáng (`Soft glow`, `Cotton pink`, `Mint cream`,
+  `Peach cream`, `Blue sky`) và 3 kiểu tối (`Coral night`, `Slate night`, `Midnight blue`).
+  Lựa chọn được nhớ trên máy này.
 
 **Canh thời gian**
+- **Record** (theo bài hướng dẫn Sayatoo / Kara Title Maker 2): bấm nút 🎵 để chọn bản nhạc, bấm vào câu
+  lời đầu tiên muốn bắt đầu, bấm **● Record** rồi nhấn `Space` mỗi khi nghe tới một từ để “nhả chữ” từ
+  đó. Cuối câu ngân dài thì giữ `Space`, hát hết câu mới nhả ra — dòng được chốt giờ và tự chuyển sang
+  câu kế tiếp. Bấm **■ Stop** (hoặc `Esc`) để dừng giữa chừng. Muốn canh lại một dòng đã có giờ, bấm vào
+  dòng đó rồi bấm **● Record** (nhạc phát trước dòng 2,5 giây).
 - **Line tap**: bấm `Enter` theo nhịp để đóng dấu thời điểm bắt đầu từng dòng.
 - **Word tap**: canh từng âm tiết của dòng đang chọn.
 - **Syllables**: tự chia dòng thành các âm tiết có mốc thời gian riêng.
@@ -146,6 +159,26 @@ Toàn bộ xử lý diễn ra cục bộ trên máy — không upload file lên 
   (chữ đứng, viền xanh lá, quầng hồng tím) và *Pastel xanh + hồng* (chữ nghiêng, hàng 1 viền
   xanh, hàng 2 viền hồng, quầng cùng màu hàng). Bấm **Apply** để đặt màu, viền, quầng, cỡ chữ và
   vị trí 2 hàng.
+- **Karaoke tiếng Nhật**: hai kiểu nhanh mới — *Tiếng Nhật · viền xanh lá* (chữ trắng, viền xanh lá
+  chạy theo lời, furigana trên chữ Hán, hai hàng lệch; dòng kế tiếp hiện đủ màu) và *Tiếng Nhật · kèm
+  romaji* (dòng romaji lớn chạy karaoke, dòng tiếng Nhật nhỏ giãn đều phía trên). Gõ cách đọc ngay sau
+  chữ Hán: `死(し)にたい` hoặc `{死|し}にたい` (chỉ kana trong ngoặc mới tính là cách đọc). Chữ Hán
+  chưa gõ cách đọc được app tự đọc bằng bộ phân tích tiếng Nhật Kuromoji chạy offline trong máy (không
+  gửi đi đâu), nên dòng romaji không còn sót chữ Hán; cách đọc bạn gõ tay luôn được ưu tiên. Romaji tự
+  tạo từ kana và cách đọc; thêm dấu cách để ngắt từ. Trong thẻ **Text → Japanese karaoke** có bật/tắt
+  furigana, cỡ furigana, bật/tắt dòng romaji, cỡ dòng tiếng Nhật nhỏ và kiểu chạy chữ (tô màu chữ hoặc
+  đổi màu viền). Phần cách đọc trong ngoặc được bỏ khỏi SRT/LRC/ASS/TTML/KAS khi xuất.
+- **Kiểu từ bài hướng dẫn (Guide looks)**: bốn kiểu mẫu viết theo loạt bài làm karaoke bằng
+  Kara Title Maker 2 / Sayatoo và Corel Video Studio, đối chiếu với bản KaraTitleMaker2 cài sẵn và
+  các file `.kas` mẫu do app gốc ghi ra — *Mặc định Kara Title Maker* (Segoe UI 64, chữ trắng, chữ
+  chạy `#2f7bff` → `#8fd0ff`, viền đen 3 px, bóng đổ xuống 12 px, hàng 1 trái 123/780, hàng 2 phải
+  1797/924), *Song ca nam · nữ* (hàng nam chữ chạy xanh `#0000ff`, hàng nữ chữ chạy đỏ `#ff0000`),
+  *Chữ chạy xanh, viền đỏ* (theo mẫu gốc: Microsoft Sans Serif 64, viền đỏ 2 px, bóng 45°, hai hàng
+  lệch 128/1792) và *Vùng an toàn Corel* (màu mặc định, chừa lề dưới cho tiêu đề, logo).
+  Bấm **Sync from sources** để app đọc lại bốn bài viết nguồn
+  (chiaseall.com và chiasekinhnghiemdotcom.blogspot.com) và báo bài nào còn đọc được, bài nào đã sửa.
+  Kiểu mẫu nằm sẵn trong app nên dùng được khi không có mạng; lúc đồng bộ app chỉ đọc bài, không gửi
+  dữ liệu lên. Bản PC đọc bài qua tiến trình chính của Electron, không vướng CORS.
 - Hiệu ứng: sweep (chạy mượt), per word (nhảy từng chữ), fade in/out, roll, zoom, làm tối nền.
 - **Dòng kế tiếp**: dòng mờ chỉ hiện trong khoảng trống giữa hai dòng trên cùng một hàng. Đầu bài,
   hàng để trống hoàn toàn cho đến lúc dòng lời bắt đầu hiện (mặc định trước chữ đầu 5 giây).
@@ -173,8 +206,10 @@ Toàn bộ xử lý diễn ra cục bộ trên máy — không upload file lên 
   Bấm **Export** rồi chọn nơi lưu; cửa sổ đó thay bằng cửa sổ chờ có **phần trăm đã xuất**, **thanh
   tiến trình**, **thời gian còn lại** ước tính và nút Cancel. Trên bản desktop, từng khung hình được
   vẽ ở đúng độ phân giải đã chọn rồi đẩy thẳng vào **ffmpeg** — không ghi màn hình, không rơi khung,
-  chạy được cả khi cửa sổ ở nền. Bản web (dev) vẫn dùng MediaRecorder thời gian thực và ra WebM/MP4
-  tuỳ codec.
+  chạy được cả khi cửa sổ ở nền. Khi xuất, app gửi tối đa 4 khung hình cùng lúc vào ffmpeg, tua sẵn
+  video nền cho khung kế tiếp và tạm dừng bản xem trước để đỡ tốn máy — nhanh hơn mà vẫn giữ nguyên
+  độ phân giải, fps, codec và chất lượng. Bản web (dev) vẫn dùng MediaRecorder thời gian thực và ra
+  WebM/MP4 tuỳ codec.
 - **SRT**, **SRT (styled)** (`<font color face>` + `<b>`), **LRC**, **KRC** (karaoke Kugou, từng âm
   tiết), **ASS** (Aegisub, có `\k` từng âm tiết, `\pos`/`\an` theo 2 hàng và style riêng từng ca
   sĩ), **TTML** (có `<span>` cho từng âm tiết khi đã canh word).
@@ -199,11 +234,17 @@ npm run build
 npm run electron                    # mở cửa sổ app
 ```
 
-Chế độ dev có hot reload:
+Chế độ dev có hot reload (đọc thẳng mã nguồn, không cần build):
 
 ```bash
 npm run electron:dev
 ```
+
+**Lối tắt chạy thẳng từ mã nguồn:** nháy đúp `MuKaraMake Dev.lnk` trong thư mục dự án. Lối tắt gọi
+`MuKaraMake Dev.vbs` → `scripts/dev.mjs`: Vite phục vụ `src/` ngay trên 127.0.0.1 và Electron mở cửa sổ
+với đầy đủ Rich Presence, yt-dlp, ffmpeg — không cần `npm run build` mỗi lần test. Cần chạy
+`npm install` một lần đầu. Đóng cửa sổ là cả hai dừng; log nằm ở `%TEMP%\mukaramake-dev.log`. Tạo lại
+lối tắt bằng `powershell -File scripts/make-shortcut.ps1`.
 
 Đóng gói bản portable cho Windows:
 
@@ -218,9 +259,11 @@ npm run dist:win
   gửi gì lên mạng.
 - Tên bài và ca sĩ lấy từ thẻ **Song info & structure** (`Tools → Song info & structure…`). Nếu chưa ghi
   tên bài, hồ sơ hiện tên dự án; chưa ghi ca sĩ thì hiện *Making karaoke lyrics*.
-- Ảnh: hồ sơ dùng ảnh bìa dự án khi bìa là link https công khai (bìa lấy từ YouTube). Tắt bằng
-  `Settings → General → Discord`. Khi tắt, hoặc khi bìa là ảnh chọn từ máy, hồ sơ hiện ảnh nốt nhạc
-  theo nền app (`nenden` cho nền tối, `nentrang` cho nền sáng).
+- Ảnh: hồ sơ dùng thumbnail video YouTube của bài đã tải (`i.ytimg.com/vi/<id>/hq720.jpg…`), hoặc
+  ảnh bìa dự án khi bìa là link https công khai. Tắt bằng `Settings → General → Discord`. Khi tắt,
+  hoặc khi bìa là ảnh chọn từ máy, hồ sơ hiện ảnh nốt nhạc theo nền app (`nenden` cho nền tối,
+  `nentrang` cho nền sáng).
+- Khi bài có link YouTube, hồ sơ có thêm nút **Watch on YouTube** (giống cách PreMiD làm).
 - Bản web: chạy `npm run web` rồi mở http://127.0.0.1:3000 — server dev chuyển tiếp trạng thái sang
   Discord. Bản build tĩnh không có phần này.
 - Ảnh nốt nhạc nằm trong **Rich Presence → Art Assets** của ứng dụng trên Discord Developer Portal.
@@ -230,12 +273,16 @@ npm run dist:win
 1. **File → Import audio** chọn file nhạc, hoặc **Browse YouTube** để tải bài hát về máy rồi bấm
    **Use as audio**.
 2. **File → Import lyrics** (SRT/LRC/KRC/TTML/KAS/**MID|KAR**) hoặc **Paste** dán lời; nếu chỉ có chữ
-   trơn thì bật “Spread across the audio”. Với .mid/.kar: chọn kênh melody trong hộp thoại, rồi canh
-   giờ lời theo các nốt đã vẽ trên dải sóng.
-3. Bấm ▶ nghe và bật **Line tap**, bấm `Enter` đúng lúc mỗi dòng bắt đầu. Nếu bài có 2 ca sĩ /
-   hai bè chồng nhau, dùng **Edit → Split overlapping lines into 2 rows** sau khi canh xong.
-4. Chọn từng dòng → **Syllables** → bật **Word tap** → bấm `Enter` theo từng chữ để chạy màu
-   karaoke thật khớp; nháy đúp ô âm tiết để sửa chữ; tinh chỉnh màu/viền/bóng ở panel bên phải.
+   trơn thì bật “Spread across the audio” để chia giờ đều, hoặc để trống rồi canh giờ ở bước 3. Với
+   .mid/.kar: chọn kênh melody trong hộp thoại, rồi canh giờ lời theo các nốt đã vẽ trên dải sóng.
+3. Bấm vào câu lời đầu tiên, rồi bấm **● Record** (thanh Timeline, mục Sync): nhạc phát từ vị trí phát
+   hiện tại. Nghe đến từ nào thì nhấn `Space` để nhả chữ từ đó; đến từ cuối câu thì giữ `Space`, hát hết
+   câu mới nhả ra. Dòng được chốt giờ và tự chuyển sang câu kế tiếp; hết bài thì Record tự dừng. Muốn
+   canh lại câu nào, bấm câu đó rồi bấm **● Record** lần nữa. Nếu bài có 2 ca sĩ / hai bè chồng nhau,
+   dùng **Edit → Split overlapping lines into 2 rows** sau khi canh xong.
+4. Nếu chỉ cần canh theo dòng hoặc theo âm tiết: bật **Line tap** / **Word tap** rồi bấm `Enter` (bấm
+   **Syllables** trước để tách dòng thành từng từ). Nháy đúp ô âm tiết để sửa chữ; tinh chỉnh
+   màu/viền/bóng ở panel bên phải.
 5. **File → Render video** → chọn độ phân giải, fps, đuôi tệp → **Export**. Có thể thêm thẻ thông tin
    bài hát và các đoạn Structure trước khi xuất.
 
@@ -246,7 +293,8 @@ mở lại là thấy hộp thoại khôi phục; chọn **Discard draft** thì 
 
 | Phím | Tác dụng |
 | --- | --- |
-| `Space` | Phát / tạm dừng |
+| `Space` | Phát / tạm dừng; khi đang **Record**: nhả từ kế tiếp, giữ ở cuối câu |
+| `Esc` | Dừng **Record** giữa chừng |
 | `Enter` | Đóng dấu tap (Line tap / Word tap) |
 | `←` / `→` | Tua 1 giây (`Shift` = 5 giây) |
 | `Del` | Xoá dòng đang chọn |
@@ -265,6 +313,7 @@ src/
   components/YouTubeDialog.tsx  duyệt YouTube, xem trước, tải audio/video, tìm lời cộng đồng
   components/LyricsPreview.tsx   màn xem trước lời đồng bộ trên trình phát YouTube
   lib/lyricsSources.ts          nguồn lời: Unison, Better Lyrics, BiniLyrics, LRCLIB
+  lib/styleSources.ts           kiểu mẫu từ bài hướng dẫn + đồng bộ (đọc) bốn bài viết nguồn
   lib/projectFile.ts            ghi/đọc tệp dự án .mukara: xáo trộn chữ đơn giản (không phải mã hoá), vẫn đọc được tệp .karaoke.json cũ
   components/AutoSyncDialog.tsx AI đồng bộ lời tự động: dán lời để khớp hoặc chuyển âm thanh thành lời
   components/StemDialog.tsx     tách vocal/nhạc đệm: model UVR 6 + MDX-Net
@@ -332,6 +381,10 @@ Thư mục `release/win-unpacked/` chứa bản đã giải nén nếu muốn ch
   hoá H.264 `-preset veryfast -crf 18` + AAC (MP4/MOV/MKV) hoặc VP9 + Opus (WebM). Không phụ thuộc
   tốc độ ghi màn hình, 1080p30 đo được ~9 ms/khung ở phía renderer. Bản chạy trên trình duyệt
   (không có Electron) vẫn dùng MediaRecorder thời gian thực.
+- Khi xuất video, renderer gửi tối đa 4 khung hình cùng lúc vào ffmpeg (4 khung ở 1080p, 3 khung ở
+  4K), tua sẵn video nền cho khung kế tiếp trong lúc khung hiện tại đang được vẽ, báo tiến trình tối
+  đa 20 lần/giây và tạm dừng bản xem trước. Tham số ffmpeg (codec, CRF, preset, fps) không đổi nên
+  chất lượng video giữ nguyên.
 - Độ phân giải xuất được vẽ bằng cách nhân tỉ lệ khung hình gốc (480p → 3840×2160), nên bố cục,
   cỡ chữ và vị trí giữ nguyên so với bản xem trước.
 - Video nền được tua đúng khung khi render offline; nếu file nền không seek được, khung đó dùng
@@ -408,6 +461,10 @@ Everything runs locally on your computer — no file is uploaded to any server.
   up to 4K — for a moving background). There is a progress bar, a cancel button, and
   **Use as audio** / **Use as background video** buttons to load the downloaded file right away.
 - Files are saved in the computer's **Downloads** folder; **Open folder** opens that folder.
+- The download link is kept for a short while (newest 40 in `%TEMP%\mukaramake-ytdlp-links.json` and in
+  the project). The video thumbnail (`i.ytimg.com/vi/<id>/hq720.jpg…`, taken from yt-dlp's search
+  result) is used as the project cover, the art in the music player lyrics view, the backdrop when an
+  opened project has no background yet, and the Discord Rich Presence image.
 - Downloads use **yt-dlp** installed on the computer (`pip install -U yt-dlp`, or `yt-dlp.exe` on the
   PATH). The app finds it automatically; if it is missing, **Choose yt-dlp.exe…** lets you pick it
   once (the path is remembered). Format conversion uses the ffmpeg bundled with the app (or ffmpeg
@@ -434,6 +491,8 @@ Everything runs locally on your computer — no file is uploaded to any server.
 - Audio: MP3, WAV, M4A, OGG, FLAC, AAC (decoded with Web Audio, real waveform shown).
 - Background image (JPG/PNG/WebP/GIF) or background video (MP4/WebM/MOV if the codec is supported).
 - Lyrics: paste directly, or import **SRT, LRC (including enhanced LRC), KRC, TTML/DFXP/XML, KAS, TXT**.
+- Pasted plain lyrics have no time yet: they stay in the lyric table and do not appear on the timeline,
+  in the preview or in the video until they are timed (Record, Line tap, Word tap or Auto spread).
 - **KAS** files (Sayatoo KaraTitleMaker2 projects, UTF-16LE JSON): read syllable timings, style,
   two-row layout and the five effect modules; export keeps the same GUIDs so Sayatoo can open the file.
 - **MIDI / KAR** files (`.mid`, `.midi`, `.kar`): the import dialog lists **channels** with track names
@@ -466,11 +525,17 @@ Everything runs locally on your computer — no file is uploaded to any server.
   `saves\autosave.mukara` and one `saves\<song name>.mukara` per `Ctrl+S` — inside
   `%APPDATA%\MuKaraMake`, so they survive a restart. Both use the `.mukara` format above.
   `File → Open save folder` opens that folder; `File → Open project file…` reopens a saved file.
-- **White interface**: `Settings (Ctrl+,) → Theme → Light` switches the whole app to a light look,
-  including the timeline and the phone layout; pick `Dark` to return to the original dark look. The
-  choice is remembered on this computer.
+- **Interface themes**: `Settings (Ctrl+,) → Theme` changes the colours of the whole app, including
+  the timeline and the phone layout. Besides `Dark` and `Light`, there are 5 light themes
+  (`Soft glow`, `Cotton pink`, `Mint cream`, `Peach cream`, `Blue sky`) and 3 dark themes
+  (`Coral night`, `Slate night`, `Midnight blue`). The choice is remembered on this computer.
 
 **Timing**
+- **Record** (the workflow of the Sayatoo / Kara Title Maker 2 guides): click the 🎵 button to pick the
+  song, click the first lyric line you want to start from, press **● Record**, then press `Space` as you
+  hear each word to release it. At the end of a held line, hold `Space` down and release it when the line
+  ends — the line is timed and the next one starts at the next `Space`. Press **■ Stop** (or `Esc`) to
+  stop early. To sync one line again, click it and press **● Record** (the song plays from 2.5 s before it).
 - **Line tap**: press `Enter` on the beat to mark the start of each line.
 - **Word tap**: time each syllable of the selected line.
 - **Syllables**: split a line into syllables with their own times.
@@ -525,6 +590,27 @@ Everything runs locally on your computer — no file is uploaded to any server.
 - **Quick looks**: two presets taken from reference karaoke videos — *Neon pink + green* (upright,
   green outline, pink glow) and *Pastel blue + pink* (italic, blue row 1, pink row 2, glow in the
   row colour). **Apply** sets colours, outline, glow, font size and both row positions.
+- **Japanese karaoke**: two more quick looks — *Japanese · green outline* (white text, green outline
+  that sweeps with the song, furigana over kanji, two staggered rows; next line at full colour) and
+  *Japanese · romaji* (big romaji karaoke line with the small Japanese line spread above it). Write
+  readings right after the kanji: `死(し)にたい` or `{死|し}にたい` (only kana in brackets is a
+  reading). Kanji without a typed reading are read automatically by the offline Kuromoji analyzer in
+  the desktop app (nothing is sent out), so the romaji line keeps no kanji; typed readings always win.
+  Romaji is generated from kana and readings; add spaces to break words. The
+  **Text → Japanese karaoke** group turns furigana and romaji on or off, sets their sizes, and picks
+  the karaoke effect (text fill or outline colour). Ruby markup is removed from SRT/LRC/ASS/TTML/KAS
+  exports.
+- **Guide looks**: four looks written from the Vietnamese Kara Title Maker 2 / Sayatoo and Corel
+  Video Studio tutorials and checked against the installed KaraTitleMaker2 app and the `.kas` samples
+  it wrote — *Kara Title Maker default* (Segoe UI 64, white fill, `#2f7bff` → `#8fd0ff` wipe, black
+  3 px outline, 12 px shadow down, row 1 left at 123/780 and row 2 right at 1797/924), *Duet: male ·
+  female* (male row blue `#0000ff` wipe, female row red `#ff0000` wipe), *Blue wipe, red outline*
+  (from an original sample: Microsoft Sans Serif 64, red 2 px outline, 45° shadow, rows at 128/1792)
+  and *Corel safe area* (default colours, lower margin kept free for the title and logo).
+  **Sync from sources** reads the four guide pages again (chiaseall.com and
+  chiasekinhnghiemdotcom.blogspot.com) and reports which ones still answer and which were rewritten.
+  The looks are bundled, so they work offline; a sync only reads the articles and sends no data. In
+  the PC build the main Electron process reads the pages, so CORS does not block it.
 - Effects: sweep, per word, fade in/out, roll, zoom, background dim.
 - **Next line**: the dim preview appears only in gaps between two lines on the same row. At the start
   of the song the row stays completely empty until the line's lead-in starts (default 5 seconds
@@ -556,8 +642,10 @@ Everything runs locally on your computer — no file is uploaded to any server.
   **exported percentage**, a **progress bar**, the **estimated time left** and a Cancel button. In the
   desktop build every frame is drawn at the chosen resolution and piped straight into **ffmpeg** — no
   screen recording, no dropped frames, and it keeps working while the window is in the background.
-  The web (dev) build still records in real time with MediaRecorder and saves WebM/MP4 depending on
-  the available codec.
+  During export the app sends up to 4 frames at once to ffmpeg, seeks the background video ahead for
+  the next frame and pauses the preview to save work — faster, with the same resolution, fps, codec
+  and quality. The web (dev) build still records in real time with MediaRecorder and saves WebM/MP4
+  depending on the available codec.
 - **SRT**, **SRT (styled)** (`<font color face>` + `<b>`), **LRC**, **KRC** (Kugou karaoke,
   syllable-level), **ASS** (Aegisub, with `\k` per syllable, `\pos`/`\an` for two rows and per-singer
   styles), **TTML** (with `<span>` per syllable once words are timed).
@@ -583,13 +671,17 @@ npm run build
 npm run electron                    # open the app window
 ```
 
-Dev mode with hot reload:
+Dev mode with hot reload (serves the source directly, no build needed):
 
 ```bash
 npm run electron:dev
 ```
 
-Package the Windows portable build:
+**Shortcut that runs straight from the source:** double-click `MuKaraMake Dev.lnk` in the project
+folder. The shortcut starts `MuKaraMake Dev.vbs` → `scripts/dev.mjs`: Vite serves `src/` on 127.0.0.1 and
+Electron opens a window with the full desktop bridge (Rich Presence, yt-dlp, ffmpeg) — no
+`npm run build` for each test. Run `npm install` once first. Close the window and both stop; the log is
+`%TEMP%\mukaramake-dev.log`. Recreate the shortcut with `powershell -File scripts/make-shortcut.ps1`.
 
 ```bash
 npm run dist:win
@@ -602,9 +694,12 @@ npm run dist:win
   Discord client on this computer; nothing is sent to the internet.
 - Title and artist come from the **Song info & structure** card (`Tools → Song info & structure…`). With
   no title, the profile shows the project name; with no artist, it shows *Making karaoke lyrics*.
-- Image: the profile uses the project cover when the cover is a public https link (a YouTube cover).
+- Image: the profile uses the YouTube thumbnail of the downloaded song
+  (`i.ytimg.com/vi/<id>/hq720.jpg…`), or the project cover when the cover is a public https link.
   Turn it off in `Settings → General → Discord`. When off, or when the cover is a picture from this
   computer, the profile shows the note icon of the app theme (`nenden` for dark, `nentrang` for light).
+- When the project has a YouTube link, the profile also has a **Watch on YouTube** button (the same way
+  PreMiD shows YouTube activity).
 - Web build: run `npm run web` and open http://127.0.0.1:3000 — the dev server relays the activity to
   Discord. The static build has no Rich Presence.
 - The note icons live in **Rich Presence → Art Assets** of the app in the Discord Developer Portal.
@@ -614,13 +709,17 @@ npm run dist:win
 1. **File → Import audio** to pick the music file, or **Browse YouTube** to download the song and
    press **Use as audio**.
 2. **File → Import lyrics** (SRT/LRC/KRC/TTML/KAS/**MID|KAR**) or **Paste** plain lyrics; for plain
-   text turn on “Spread across the audio”. For `.mid/.kar`, pick the melody channel in the dialog,
-   then time the lyrics against the notes drawn over the waveform.
-3. Press ▶ to play and turn on **Line tap**; press `Enter` as each line starts. For two singers or
-   two overlapping voices, use **Edit → Split overlapping lines into 2 rows** after timing.
-4. Select a line → **Syllables** → turn on **Word tap** → press `Enter` for each word to make the
-   colour wipe match the singing; double-click a syllable cell to fix its text; adjust
-   colour/stroke/shadow in the right panel.
+   text turn on “Spread across the audio” to spread the times, or leave it off and time them in step 3.
+   For `.mid/.kar`, pick the melody channel in the dialog, then time the lyrics against the notes drawn
+   over the waveform.
+3. Click the first lyric line, then press **● Record** (Timeline toolbar, Sync group): the song plays from
+   the playhead. Press `Space` as you hear each word to release it; on the last word of a line, hold
+   `Space` and release it when the line ends. The line is timed and the next one follows automatically;
+   Record stops after the last line. To time one line again, click it and press **● Record**. For two
+   singers or two overlapping voices, use **Edit → Split overlapping lines into 2 rows** after timing.
+4. For line-only or word-only timing: turn on **Line tap** / **Word tap** and press `Enter` (press
+   **Syllables** first to split the line into words). Double-click a syllable cell to fix its text;
+   adjust colour/stroke/shadow in the right panel.
 5. **File → Render video** → choose resolution, fps and file type → **Export**. You can add the song
    info card and Structure parts before exporting.
 
@@ -631,7 +730,8 @@ mistake, the recovery dialog appears on the next launch; **Discard draft** delet
 
 | Key | Action |
 | --- | --- |
-| `Space` | Play / pause |
+| `Space` | Play / pause; while **Record** is on: release the next word, hold at the end of a line |
+| `Esc` | Stop **Record** early |
 | `Enter` | Place a tap (Line tap / Word tap) |
 | `←` / `→` | Seek 1 second (`Shift` = 5 seconds) |
 | `Del` | Delete the selected line |
@@ -650,6 +750,7 @@ src/
   components/YouTubeDialog.tsx  browse YouTube, preview, download audio/video, community lyrics
   components/LyricsPreview.tsx   synced-lyrics preview over the YouTube player
   lib/lyricsSources.ts          lyrics sources: Unison, Better Lyrics, BiniLyrics, LRCLIB
+  lib/styleSources.ts           guide looks + sync (read-only check) of the four source articles
   lib/projectFile.ts            read/write the .mukara project file: simple text scrambling (not encryption), old .karaoke.json still opens
   components/AutoSyncDialog.tsx AI auto sync lyrics: paste lyrics to sync or turn audio into text
   components/StemDialog.tsx     vocal/instrumental separation: UVR 6 + MDX-Net models
@@ -720,6 +821,10 @@ elsewhere.
   H.264 `-preset veryfast -crf 18` + AAC (MP4/MOV/MKV) or VP9 + Opus (WebM). It does not depend on
   the screen recording speed; 1080p30 measured ~9 ms/frame on the renderer side. The browser build
   (no Electron) still uses real-time MediaRecorder.
+- During video export the renderer sends up to 4 frames at once to ffmpeg (4 at 1080p, 3 at 4K), seeks
+  the background video for the next frame while the current one is drawn, reports progress at most 20
+  times per second and pauses the preview. The ffmpeg settings (codec, CRF, preset, fps) are unchanged,
+  so the video quality stays the same.
 - Export resolutions are drawn by scaling the original frame (480p → 3840×2160), so the layout, text
   sizes and positions stay the same as in the preview.
 - A background video is seeked to the exact frame during offline rendering; if the file cannot seek,

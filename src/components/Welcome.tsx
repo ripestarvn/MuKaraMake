@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import type { AutosaveDraft } from '../lib/autosave';
 import type { LibraryMeta } from '../lib/library';
 import { useLang } from '../lib/i18n';
-import { youtubeCoverFallback, youtubeCoverUrl, youtubeIdFromText } from '../lib/ytdlp';
+import { isDarkTheme, type ThemeName } from '../lib/settings';
+import { youtubeCoverCandidates, youtubeCoverUrl, youtubeIdFromText } from '../lib/ytdlp';
 
 /**
  * Launch screen: what you can do right now, the autosaved but unsaved work,
@@ -11,7 +12,7 @@ import { youtubeCoverFallback, youtubeCoverUrl, youtubeIdFromText } from '../lib
  * at startup and from File → Welcome / My projects.
  */
 
-export type ThemeName = 'dark' | 'light';
+export type { ThemeName };
 
 function when(ts: number): string {
   const date = new Date(ts);
@@ -21,21 +22,15 @@ function when(ts: number): string {
   return sameDay ? `today ${time}` : `${date.toLocaleDateString()} ${time}`;
 }
 
-/** Default app cover: the note icon, dark for the dark theme and black for the light one. */
+/** Default app cover: the note icon, dark for dark themes and black for light themes. */
 function defaultCover(theme: ThemeName): string {
-  return theme === 'light' ? './brand/cover-light.png' : './brand/cover-dark.png';
+  return isDarkTheme(theme) ? './brand/cover-dark.png' : './brand/cover-light.png';
 }
 
 /** Project cover: a chosen image / YouTube thumbnail, or the app icon as fallback. */
 function CoverImage({ cover, theme }: { cover?: string; theme: ThemeName }) {
   const fallback = defaultCover(theme);
-  const sources: string[] = [];
-  if (cover) {
-    sources.push(cover);
-    const smaller = youtubeCoverFallback(cover);
-    if (smaller && smaller !== cover) sources.push(smaller);
-  }
-  sources.push(fallback);
+  const sources = [...(cover ? youtubeCoverCandidates(cover) : []), fallback];
   const [step, setStep] = useState(0);
   const src = sources[Math.min(step, sources.length - 1)];
   return (
