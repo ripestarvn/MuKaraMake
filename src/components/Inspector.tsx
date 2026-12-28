@@ -1,6 +1,15 @@
 import { memo, useEffect, useState, type ReactNode } from 'react';
 import { fontBridgeAvailable, loadInstalledFonts } from '../lib/fonts';
+import { t } from '../lib/i18n';
 import { channelInstrument } from '../lib/midi';
+import {
+  GUIDE_LOOKS,
+  STYLE_SOURCES,
+  loadStyleSync,
+  saveStyleSync,
+  syncStyleSources,
+  type StyleSyncState,
+} from '../lib/styleSources';
 import {
   midiViewOf,
   type Align,
@@ -31,6 +40,8 @@ const FONTS = [
   'Noto Sans',
   'Noto Sans Vietnamese',
   'Microsoft YaHei',
+  'Yu Gothic UI',
+  'Meiryo',
 ];
 
 const PRESETS: { label: string; w: number; h: number }[] = [
@@ -60,6 +71,9 @@ const LOOKS: { id: string; label: string; hint: string; patch: (s: Style) => Par
         baseFill: 'solid',
         highlightColor: '#ff3d9c',
         highlightFill: 'solid',
+        highlightMode: 'fill',
+        furigana: false,
+        showRomaji: false,
         strokeEnabled: true,
         strokeColor: '#45e06b',
         strokeWidth: Math.max(1, Math.round(3.5 * k * 2) / 2),
@@ -89,6 +103,9 @@ const LOOKS: { id: string; label: string; hint: string; patch: (s: Style) => Par
         baseFill: 'solid',
         highlightColor: '#d9d2ff',
         highlightFill: 'solid',
+        highlightMode: 'fill',
+        furigana: false,
+        showRomaji: false,
         strokeEnabled: true,
         strokeColor: '#8c9bff',
         strokeWidth: Math.max(1, Math.round(3 * k * 2) / 2),
@@ -114,6 +131,89 @@ const LOOKS: { id: string; label: string; hint: string; patch: (s: Style) => Par
             glowColor: '#ff7bd5',
             highlightColor: '#ff9ee0',
           },
+        ],
+      };
+    },
+  },
+  {
+    id: 'japanese-green',
+    label: 'Japanese · green outline',
+    hint: 'White text, green outline that sweeps with the song, furigana above kanji. Type 死(し) or {死|し} for readings.',
+    patch: (s) => {
+      const k = s.width / 1920;
+      return {
+        fontFamily: 'Yu Gothic UI',
+        fontWeight: 700,
+        italic: false,
+        fontSize: Math.max(14, Math.round(64 * k)),
+        baseColor: '#ffffff',
+        baseColor2: '#ffffff',
+        baseFill: 'solid',
+        highlightColor: '#14c800',
+        highlightColor2: '#14c800',
+        highlightFill: 'solid',
+        highlightMode: 'outline',
+        strokeEnabled: true,
+        strokeColor: '#000000',
+        strokeWidth: Math.max(1, Math.round(5 * k * 2) / 2),
+        shadowEnabled: true,
+        shadowColor: '#000000',
+        shadowBlur: 0,
+        shadowOffsetX: 0,
+        shadowOffsetY: Math.round(4 * k),
+        glowEnabled: false,
+        karaokeMode: 'sweep',
+        furigana: true,
+        furiganaScale: 0.42,
+        showRomaji: false,
+        showNext: true,
+        nextScale: 1,
+        nextOpacity: 1,
+        rows: [
+          { align: 'left', x: Math.round(s.width * 0.06), y: Math.round(s.height * 0.72) },
+          { align: 'left', x: Math.round(s.width * 0.28), y: Math.round(s.height * 0.845) },
+        ],
+      };
+    },
+  },
+  {
+    id: 'japanese-romaji',
+    label: 'Japanese · romaji',
+    hint: 'Big romaji karaoke line with the small Japanese line above it, furigana and green outline sweep.',
+    patch: (s) => {
+      const k = s.width / 1920;
+      return {
+        fontFamily: 'Yu Gothic UI',
+        fontWeight: 700,
+        italic: false,
+        fontSize: Math.max(14, Math.round(64 * k)),
+        baseColor: '#ffffff',
+        baseColor2: '#ffffff',
+        baseFill: 'solid',
+        highlightColor: '#14c800',
+        highlightColor2: '#14c800',
+        highlightFill: 'solid',
+        highlightMode: 'outline',
+        strokeEnabled: true,
+        strokeColor: '#000000',
+        strokeWidth: Math.max(1, Math.round(5 * k * 2) / 2),
+        shadowEnabled: true,
+        shadowColor: '#000000',
+        shadowBlur: 0,
+        shadowOffsetX: 0,
+        shadowOffsetY: Math.round(4 * k),
+        glowEnabled: false,
+        karaokeMode: 'sweep',
+        furigana: true,
+        furiganaScale: 0.42,
+        showRomaji: true,
+        romajiGuideScale: 0.58,
+        showNext: true,
+        nextScale: 1,
+        nextOpacity: 1,
+        rows: [
+          { align: 'center', x: Math.round(s.width * 0.5), y: Math.round(s.height * 0.72) },
+          { align: 'center', x: Math.round(s.width * 0.5), y: Math.round(s.height * 0.845) },
         ],
       };
     },
@@ -172,6 +272,30 @@ export const Inspector = memo(function Inspector({ project, onStyle, onMuteChann
   const [tab, setTab] = useState<'basic' | 'text' | 'effects'>('basic');
   /** Systems fonts of this computer, merged with the built-in suggestions. */
   const [systemFonts, setSystemFonts] = useState<string[]>([]);
+  /** Last result of reading the guide articles for the bundled looks. */
+  const [guideSync, setGuideSync] = useState<StyleSyncState | null>(() => loadStyleSync());
+  const [guideSyncing, setGuideSyncing] = useState(false);
+
+  const syncGuides = async () => {
+    setGuideSyncing(true);
+    try {
+      const next = await syncStyleSources(guideSync);
+      saveStyleSync(next);
+      setGuideSync(next);
+    } finally {
+      setGuideSyncing(false);
+    }
+  };
+
+  const guideSyncText = (): string => {
+    if (guideSyncing) return t('Reading the source articles…');
+    if (!guideSync) return t('Bundled guide looks. Sync to check the source articles.');
+    const reachable = guideSync.sources.filter((source) => source.ok).length;
+    const changed = guideSync.sources.filter((source) => source.changed).length;
+    const when = new Date(guideSync.syncedAt).toLocaleString();
+    const changedPart = changed ? ` · ${changed} ${t('article(s) changed')}` : '';
+    return `${t('Sources reachable')}: ${reachable}/${STYLE_SOURCES.length}${changedPart} · ${t('last sync')} ${when}`;
+  };
 
   useEffect(() => {
     if (!fontBridgeAvailable()) return;
@@ -230,6 +354,43 @@ export const Inspector = memo(function Inspector({ project, onStyle, onMuteChann
                   <div className="muted">{look.hint}</div>
                 </div>
               ))}
+              <div className="row-group">
+                <div className="row-group-title">Guide looks</div>
+                {GUIDE_LOOKS.map((look) => {
+                  const source = STYLE_SOURCES.find((item) => item.id === look.source);
+                  const status = guideSync?.sources.find((item) => item.id === look.source);
+                  return (
+                    <div key={look.id} className="row-group">
+                      <Row label={look.label}>
+                        <button type="button" className="mini" onClick={() => onStyle(look.patch(s))}>
+                          Apply
+                        </button>
+                      </Row>
+                      <div className="muted">
+                        {look.hint}{' '}
+                        {source && (
+                          <a href={source.url} target="_blank" rel="noreferrer">
+                            Open article
+                          </a>
+                        )}
+                        {status && !status.ok ? ` · ${status.error || 'not reachable'}` : ''}
+                        {status?.changed ? ` · ${t('the article changed since the last sync')}` : ''}
+                      </div>
+                    </div>
+                  );
+                })}
+                <Row label="Sync">
+                  <button
+                    type="button"
+                    className="mini"
+                    disabled={guideSyncing}
+                    onClick={() => void syncGuides()}
+                  >
+                    Sync from sources
+                  </button>
+                </Row>
+                <div className="muted">{guideSyncText()}</div>
+              </div>
             </details>
 
             <details className="group" open>
@@ -446,6 +607,66 @@ export const Inspector = memo(function Inspector({ project, onStyle, onMuteChann
 
         {tab === 'text' && (
           <>
+            <details className="group" open>
+              <summary>Japanese karaoke</summary>
+              <Row label="Furigana">
+                <label className="chk">
+                  <input
+                    type="checkbox"
+                    checked={!!s.furigana}
+                    onChange={(e) => onStyle({ furigana: e.target.checked })}
+                  />
+                  furigana above kanji
+                </label>
+              </Row>
+              <Row label="Ruby size">
+                <input
+                  type="range"
+                  min={0.3}
+                  max={0.7}
+                  step={0.01}
+                  value={s.furiganaScale ?? 0.45}
+                  onChange={(e) => onStyle({ furiganaScale: Number(e.target.value) })}
+                />
+                <span className="unit">{Math.round((s.furiganaScale ?? 0.45) * 100)}%</span>
+              </Row>
+              <Row label="Romaji">
+                <label className="chk">
+                  <input
+                    type="checkbox"
+                    checked={!!s.showRomaji}
+                    onChange={(e) => onStyle({ showRomaji: e.target.checked })}
+                  />
+                  romaji karaoke line
+                </label>
+              </Row>
+              <Row label="Small text">
+                <input
+                  type="range"
+                  min={0.4}
+                  max={0.9}
+                  step={0.01}
+                  value={s.romajiGuideScale ?? 0.58}
+                  onChange={(e) => onStyle({ romajiGuideScale: Number(e.target.value) })}
+                />
+                <span className="unit">{Math.round((s.romajiGuideScale ?? 0.58) * 100)}%</span>
+              </Row>
+              <Row label="Karaoke effect">
+                <select
+                  value={s.highlightMode ?? 'fill'}
+                  onChange={(e) => onStyle({ highlightMode: e.target.value as Style['highlightMode'] })}
+                >
+                  <option value="fill">Fill colour</option>
+                  <option value="outline">Outline colour</option>
+                </select>
+              </Row>
+              <div className="muted">
+                Write readings right after the kanji: 死(し)にたい or &#123;死|し&#125;にたい. Only kana
+                inside brackets counts as a reading. Romaji is made from kana and readings; put spaces
+                where words should break.
+              </div>
+            </details>
+
             <details className="group" open>
               <summary>Font</summary>
               <Row label="Family">

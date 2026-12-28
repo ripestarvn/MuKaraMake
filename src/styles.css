@@ -104,10 +104,16 @@
   --tl-sing-text: #eafff0;
 }
 
-/* White interface (Settings → Theme → Light). It only swaps the colour
-   tokens; the layout is the same. The phone layout below keeps its purple
-   accents in dark mode, but the light tokens win on page root level. */
-:root[data-theme='light'] {
+/* Light interfaces (Settings → Theme → Light and the pastel themes). They
+   only swap the colour tokens; the layout is the same. The phone layout below
+   keeps its purple accents in dark mode, but the light tokens win on page root
+   level. Each named theme further down overrides its own colours. */
+:root[data-theme='light'],
+:root[data-theme='mist'],
+:root[data-theme='pastel'],
+:root[data-theme='mint'],
+:root[data-theme='peach'],
+:root[data-theme='sky'] {
   --bg: #eef0f4;
   --panel: #ffffff;
   --panel-2: #f4f5f8;
@@ -208,6 +214,417 @@
   --tl-sing-bg: #9fd6b0;
   --tl-sing-stroke: #2e8f55;
   --tl-sing-text: #12381f;
+}
+
+/* ---- Soft glow: white page with blurred blue and orange spots. ---- */
+:root[data-theme='mist'] {
+  --bg: #f3f7fd;
+  --panel: #ffffff;
+  --panel-2: #f1f6fd;
+  --panel-3: #eaf1fb;
+  --border: #d2def0;
+  --border-soft: #e2eaf6;
+  --text: #182233;
+  --muted: #5e6d85;
+  --accent: #2d7be5;
+  --accent-soft: #cfe2fb;
+  --accent-2: #dd6a3c;
+  --accent-hover: #3d89f0;
+  --accent-border: #1f63c4;
+  --input-bg: #ffffff;
+  --btn-hover: #e4eefb;
+  --btn-active: #d8e6f8;
+  --row-border: #e2eaf6;
+  --row-selected: #d3e5fb;
+  --stage-1: #eaf2fc;
+  --stage-2: #dbe8f8;
+  --stage-border: #c2d4ea;
+  --list-bg: #ffffff;
+  --icon-bg: #eaf1fb;
+  --icon-ink: #2d6fd0;
+  --welcome-base: #f5f9ff;
+  --welcome-paper:
+    radial-gradient(circle at 12% 78%, rgba(56, 160, 248, 0.32), transparent 46%),
+    radial-gradient(circle at 92% 8%, rgba(255, 122, 72, 0.38), transparent 40%),
+    linear-gradient(180deg, #f8fbff, #edf4fd);
+  --tile-bg: #ffffff;
+  --card-hover-border: #b6c8e2;
+  --tl-wave: #3f8fe0;
+  --tl-wave-line: #78b1ee;
+  --tl-row1-bg: #f6f9ff;
+  --tl-row1-line: #b9cdea;
+  --tl-struct-bg: #eef4fd;
+  --tl-struct-line: #b9cdea;
+  --tl-word-bg1: #e2ebfb;
+}
+
+/* ---- Cotton pink: blue over pink with a soft white centre. ---- */
+:root[data-theme='pastel'] {
+  --bg: #eef0fc;
+  --panel: #ffffff;
+  --panel-2: #f2f1fd;
+  --panel-3: #e9e9fb;
+  --border: #d1d3f0;
+  --border-soft: #e2e2f6;
+  --text: #1d2040;
+  --muted: #63678f;
+  --accent: #6a5cf0;
+  --accent-soft: #ddd7fb;
+  --accent-2: #dd4f9f;
+  --accent-hover: #7b6ef5;
+  --accent-border: #5345d4;
+  --input-bg: #ffffff;
+  --btn-hover: #e8e5fb;
+  --btn-active: #dcd8f8;
+  --row-border: #e2e2f6;
+  --row-selected: #ddd7fb;
+  --stage-1: #e9eafb;
+  --stage-2: #d9dcf6;
+  --stage-border: #c3c6e8;
+  --list-bg: #ffffff;
+  --icon-bg: #efedfc;
+  --icon-ink: #6553e0;
+  --welcome-base: #f4f2fe;
+  --welcome-paper:
+    radial-gradient(circle at 72% 12%, rgba(255, 255, 255, 0.92), transparent 34%),
+    radial-gradient(circle at 50% 80%, rgba(240, 122, 222, 0.5), transparent 56%),
+    linear-gradient(180deg, #a9c4fa 0%, #d8d0fa 42%, #f4b6e8 80%, #a7aef7 100%);
+  --tile-bg: #ffffff;
+  --card-hover-border: #bdb8ea;
+  --tl-wave: #7d74e0;
+  --tl-wave-line: #aaa4ef;
+  --tl-row1-bg: #f7f4fd;
+  --tl-row1-line: #c9bdeb;
+  --tl-struct-bg: #f5effb;
+  --tl-struct-line: #c9bdeb;
+  --tl-word-bg1: #e9e0f8;
+}
+
+/* ---- Mint cream: cream, mint and soft pink pastel circles. ---- */
+:root[data-theme='mint'] {
+  --bg: #edf4f1;
+  --panel: #ffffff;
+  --panel-2: #f0f6f3;
+  --panel-3: #e7f1ec;
+  --border: #cee0d8;
+  --border-soft: #dfece6;
+  --text: #1b2b28;
+  --muted: #5b736c;
+  --accent: #2f9c8c;
+  --accent-soft: #c6ebe3;
+  --accent-2: #d48a8c;
+  --accent-hover: #3aae9d;
+  --accent-border: #22806f;
+  --input-bg: #ffffff;
+  --btn-hover: #e2eee9;
+  --btn-active: #d5e7e0;
+  --row-border: #dfece6;
+  --row-selected: #cdeae2;
+  --stage-1: #e9f3ef;
+  --stage-2: #d8e9e2;
+  --stage-border: #bfd8ce;
+  --list-bg: #ffffff;
+  --icon-bg: #e8f2ee;
+  --icon-ink: #2a8a7b;
+  --welcome-base: #f2f7f4;
+  --welcome-paper:
+    radial-gradient(circle at 12% 8%, #fbe6c8 0%, transparent 38%),
+    radial-gradient(circle at 92% 18%, #f6d3d6 0%, transparent 40%),
+    radial-gradient(circle at 30% 70%, #b9e0d4 0%, transparent 62%),
+    linear-gradient(160deg, #dff0e9, #f6ebe2 60%, #cde3e0);
+  --tile-bg: #ffffff;
+  --card-hover-border: #b6d4ca;
+  --tl-wave: #4a9e93;
+  --tl-wave-line: #86c4ba;
+  --tl-row1-bg: #f5faf8;
+  --tl-row1-line: #c3dcd4;
+  --tl-struct-bg: #f1f8f5;
+  --tl-struct-line: #c3dcd4;
+  --tl-word-bg1: #dcefe9;
+}
+
+/* ---- Peach cream: cream, peach and soft teal pastel waves. ---- */
+:root[data-theme='peach'] {
+  --bg: #f7f1ee;
+  --panel: #ffffff;
+  --panel-2: #faf3f0;
+  --panel-3: #f4ebe7;
+  --border: #e6d4ce;
+  --border-soft: #f0e3de;
+  --text: #2b2123;
+  --muted: #7a686a;
+  --accent: #d47a64;
+  --accent-soft: #f5d5cb;
+  --accent-2: #3d9692;
+  --accent-hover: #e08a74;
+  --accent-border: #b55b45;
+  --input-bg: #ffffff;
+  --btn-hover: #f3e6e1;
+  --btn-active: #ecdad3;
+  --row-border: #f0e3de;
+  --row-selected: #f6d9cf;
+  --stage-1: #f6ebe7;
+  --stage-2: #ecdcd7;
+  --stage-border: #dcc4bc;
+  --list-bg: #ffffff;
+  --icon-bg: #f6eee9;
+  --icon-ink: #c26a55;
+  --welcome-base: #faf5f2;
+  --welcome-paper:
+    radial-gradient(circle at 8% 12%, #fbead0 0%, transparent 42%),
+    radial-gradient(circle at 96% 40%, #f3cbd5 0%, transparent 46%),
+    radial-gradient(circle at 14% 96%, #9fd6d1 0%, transparent 44%),
+    linear-gradient(150deg, #f9efe2, #f7e0dc 55%, #e6efec);
+  --tile-bg: #ffffff;
+  --card-hover-border: #dcc4bc;
+  --tl-wave: #c98b74;
+  --tl-wave-line: #e3b2a0;
+  --tl-row1-bg: #fbf5f3;
+  --tl-row1-line: #e2cbc3;
+  --tl-struct-bg: #faf2ef;
+  --tl-struct-line: #e2cbc3;
+  --tl-word-bg1: #f4e2db;
+}
+
+/* ---- Blue sky: clear blue with cream clouds. ---- */
+:root[data-theme='sky'] {
+  --bg: #e8f2fa;
+  --panel: #ffffff;
+  --panel-2: #eef6fc;
+  --panel-3: #e3eef8;
+  --border: #c6d9ec;
+  --border-soft: #dbe9f5;
+  --text: #162538;
+  --muted: #4f6a83;
+  --accent: #2f79d0;
+  --accent-soft: #c8dff7;
+  --accent-2: #d99a55;
+  --accent-hover: #3d8ae2;
+  --accent-border: #1e60b3;
+  --input-bg: #ffffff;
+  --btn-hover: #dfecf8;
+  --btn-active: #d0e2f3;
+  --row-border: #dbe9f5;
+  --row-selected: #cfe3f8;
+  --stage-1: #e1eef9;
+  --stage-2: #cfe1f1;
+  --stage-border: #b6cfe6;
+  --list-bg: #ffffff;
+  --icon-bg: #e8f2fb;
+  --icon-ink: #2b70c2;
+  --welcome-base: #eff6fd;
+  --welcome-paper:
+    radial-gradient(ellipse at 82% 82%, #fbefd8 0%, transparent 52%),
+    radial-gradient(ellipse at 10% 92%, #ffffff 0%, transparent 42%),
+    linear-gradient(180deg, #a9cdee 0%, #d4e6f7 44%, #eef4f8 74%, #f8efe2 100%);
+  --tile-bg: #ffffff;
+  --card-hover-border: #aec8e2;
+  --tl-wave: #3f7fb8;
+  --tl-wave-line: #7aaedb;
+  --tl-row1-bg: #f6fafe;
+  --tl-row1-line: #bfd4ea;
+  --tl-struct-bg: #edf4fb;
+  --tl-struct-line: #bfd4ea;
+  --tl-word-bg1: #dfeaf7;
+}
+
+/* ---- Coral night: charcoal with soft coral waves. ---- */
+:root[data-theme='coral'] {
+  --bg: #17171b;
+  --panel: #1f1f24;
+  --panel-2: #26262c;
+  --panel-3: #1b1b20;
+  --border: #36363d;
+  --border-soft: #2c2c33;
+  --text: #efe9e6;
+  --muted: #a69c97;
+  --accent: #ff8a6b;
+  --accent-soft: #5c3328;
+  --accent-2: #ffb199;
+  --accent-hover: #ff9d82;
+  --accent-border: #d96548;
+  --input-bg: #141418;
+  --btn-hover: #33333a;
+  --btn-active: #25252b;
+  --menu-bg: #2a2a30;
+  --row-border: #26262c;
+  --stage-1: #242429;
+  --stage-2: #161619;
+  --stage-border: #0e0e10;
+  --row-selected: #4a3226;
+  --badge-bg: #2c2c33;
+  --badge-text: #b3a9a4;
+  --r1-bg: #4a2c2c;
+  --r1-border: #7a4848;
+  --r1-text: #ffd0c6;
+  --list-bg: #19191e;
+  --toast-bg: #16161a;
+  --icon-bg: #222228;
+  --icon-ink: #ffb199;
+  --welcome-base: #1b1b20;
+  --welcome-paper:
+    radial-gradient(ellipse at 62% 86%, rgba(255, 138, 107, 0.22), transparent 52%),
+    linear-gradient(135deg, #1a1a1f 0%, #222227 52%, #17171b 100%);
+  --tile-bg: #1b1b20;
+  --tile-frame: #f1e9e5;
+  --bubble-bg: #f1e9e5;
+  --bubble-text: #141418;
+  --card-bg: rgba(44, 44, 51, 0.82);
+  --card-hover: #34343c;
+  --card-hover-border: #4d4d58;
+  --card-solid: #2a2a31;
+  --card-solid-hover: #31313a;
+  --tl-bg: #141418;
+  --tl-ruler: #1d1d22;
+  --tl-wave-bg: #19191e;
+  --tl-wave: #c9785f;
+  --tl-wave-line: #eb9a80;
+  --tl-lane-bg: #1d1d22;
+  --tl-struct-bg: #221b1e;
+  --tl-struct-line: #6b3f36;
+  --tl-row0-bg: #1a1a1f;
+  --tl-row1-bg: #221c1e;
+  --tl-row0-line: #2e2e35;
+  --tl-row1-line: #4b2f2a;
+  --tl-block-1: #3a3236;
+  --tl-block-2: #2e282c;
+  --tl-word-bg0: #342e32;
+  --tl-word-bg1: #433236;
+  --tl-word-text: #d6ccc8;
+  --tl-sing-bg: #8f5a4a;
+  --tl-sing-stroke: #ffab93;
+  --tl-sing-text: #fff0eb;
+}
+
+/* ---- Slate night: charcoal slate with a soft blue-grey curve. ---- */
+:root[data-theme='slate'] {
+  --bg: #121419;
+  --panel: #1b1e25;
+  --panel-2: #222630;
+  --panel-3: #171a20;
+  --border: #2e3440;
+  --border-soft: #262b35;
+  --text: #e3e8f0;
+  --muted: #8b95a6;
+  --accent: #6f8fc7;
+  --accent-soft: #2a374d;
+  --accent-2: #b8c4da;
+  --accent-hover: #83a1d6;
+  --accent-border: #4e6a9c;
+  --input-bg: #101217;
+  --btn-hover: #2b303b;
+  --btn-active: #1f232c;
+  --menu-bg: #242832;
+  --row-border: #232831;
+  --stage-1: #1e222b;
+  --stage-2: #111318;
+  --stage-border: #0b0c10;
+  --row-selected: #2b3a52;
+  --badge-bg: #272c36;
+  --badge-text: #99a3b4;
+  --list-bg: #15181e;
+  --toast-bg: #121419;
+  --icon-bg: #1e222b;
+  --icon-ink: #9fb3d6;
+  --welcome-base: #191c23;
+  --welcome-paper:
+    radial-gradient(circle at 78% 52%, rgba(78, 92, 116, 0.55), transparent 46%),
+    linear-gradient(160deg, #181b21 0%, #121419 100%);
+  --tile-bg: #191c23;
+  --tile-frame: #e3e8f0;
+  --bubble-bg: #e3e8f0;
+  --bubble-text: #101216;
+  --card-bg: rgba(38, 42, 52, 0.82);
+  --card-hover: #2c313c;
+  --card-hover-border: #424a5a;
+  --card-solid: #242832;
+  --card-solid-hover: #2a2f3a;
+  --tl-bg: #101217;
+  --tl-ruler: #191c22;
+  --tl-wave-bg: #15181d;
+  --tl-wave: #5c7498;
+  --tl-wave-line: #8ba2c6;
+  --tl-lane-bg: #191c22;
+  --tl-struct-bg: #1c2029;
+  --tl-struct-line: #3c475a;
+  --tl-row0-bg: #16191f;
+  --tl-row1-bg: #1d2029;
+  --tl-row0-line: #272c36;
+  --tl-row1-line: #3c475a;
+  --tl-block-1: #333947;
+  --tl-block-2: #292e3a;
+  --tl-word-bg0: #2f3440;
+  --tl-word-bg1: #394052;
+  --tl-word-text: #cbd2de;
+  --tl-sing-bg: #4f6a5f;
+  --tl-sing-stroke: #8fc4ae;
+  --tl-sing-text: #eafff4;
+}
+
+/* ---- Midnight blue: deep navy with blue glows. ---- */
+:root[data-theme='midnight'] {
+  --bg: #0b1422;
+  --panel: #111d30;
+  --panel-2: #16253c;
+  --panel-3: #0e1929;
+  --border: #1f3552;
+  --border-soft: #192b43;
+  --text: #e1eaf7;
+  --muted: #8397b3;
+  --accent: #3b86f0;
+  --accent-soft: #1b3963;
+  --accent-2: #5eb0ff;
+  --accent-hover: #4f95f4;
+  --accent-border: #2663bd;
+  --input-bg: #0a1321;
+  --btn-hover: #1c2d46;
+  --btn-active: #13213a;
+  --menu-bg: #14223a;
+  --row-border: #16263b;
+  --stage-1: #14233a;
+  --stage-2: #09101c;
+  --stage-border: #060b13;
+  --row-selected: #1b3a63;
+  --badge-bg: #16263c;
+  --badge-text: #9cb0cb;
+  --list-bg: #0e1929;
+  --toast-bg: #0c1626;
+  --icon-bg: #12243b;
+  --icon-ink: #7fbcff;
+  --welcome-base: #0f1b2e;
+  --welcome-paper:
+    radial-gradient(circle at 86% 12%, rgba(30, 98, 186, 0.5), transparent 42%),
+    radial-gradient(circle at 16% 90%, rgba(22, 88, 172, 0.5), transparent 46%),
+    linear-gradient(180deg, #0d1829 0%, #0a1322 100%);
+  --tile-bg: #101c2f;
+  --tile-frame: #e1eaf7;
+  --bubble-bg: #e1eaf7;
+  --bubble-text: #09111e;
+  --card-bg: rgba(22, 37, 60, 0.82);
+  --card-hover: #1c3150;
+  --card-hover-border: #2b4a74;
+  --card-solid: #142440;
+  --card-solid-hover: #192c4c;
+  --tl-bg: #091220;
+  --tl-ruler: #0f1c30;
+  --tl-wave-bg: #0d1829;
+  --tl-wave: #2f6eb5;
+  --tl-wave-line: #5ba0e8;
+  --tl-lane-bg: #0f1c30;
+  --tl-struct-bg: #101d32;
+  --tl-struct-line: #27507f;
+  --tl-row0-bg: #0c1729;
+  --tl-row1-bg: #112036;
+  --tl-row0-line: #16283f;
+  --tl-row1-line: #27507f;
+  --tl-block-1: #1e3454;
+  --tl-block-2: #172a46;
+  --tl-word-bg0: #1a2d4a;
+  --tl-word-bg1: #21395e;
+  --tl-word-text: #c6d5ea;
+  --tl-sing-bg: #2f6a5a;
+  --tl-sing-stroke: #7fc9b2;
+  --tl-sing-text: #eafff7;
 }
 
 * { box-sizing: border-box; }
@@ -391,6 +808,18 @@ input[type="checkbox"] { accent-color: var(--accent); }
   border: 1px solid var(--stage-border);
 }
 .stage canvas { display: block; width: 100%; height: 100%; }
+.stage-cover {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.55;
+  pointer-events: none;
+}
+.stage-cover ~ .stage-empty {
+  background: radial-gradient(circle at 50% 50%, rgba(0, 0, 0, 0.62), rgba(0, 0, 0, 0.3));
+}
 .stage-empty {
   position: absolute;
   inset: 0;
@@ -433,6 +862,15 @@ input[type="checkbox"] { accent-color: var(--accent); }
 .transport .timecode .muted { color: var(--muted); }
 .transport .seek { flex: 1; }
 .transport .vol { width: 82px; }
+.transport .transport-cover {
+  width: 30px;
+  height: 30px;
+  border-radius: 5px;
+  object-fit: cover;
+  flex: none;
+  background: var(--panel-3);
+  border: 1px solid var(--border);
+}
 .transport .tag {
   font-size: 11px;
   color: var(--muted);
@@ -612,6 +1050,7 @@ button.mini.on {
 .tl-canvas-wrap { position: relative; height: 227px; }
 .tl-canvas-wrap canvas { display: block; width: 100%; height: 227px; cursor: default; }
 .tl-hint { margin-left: auto; color: var(--muted); }
+.tl-hint.rec { color: var(--accent); font-weight: 600; }
 
 /* --------------------------------------------------------------- modal */
 
@@ -723,6 +1162,7 @@ kbd {
   gap: 26px;
   padding: 18px 24px 40px;
   background: var(--welcome-paper);
+  background-size: cover;
   color: var(--welcome-ink);
   overflow-y: auto;
 }

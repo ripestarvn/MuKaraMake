@@ -14,17 +14,58 @@ export interface YtSource {
   id: string;
   title: string;
   channel: string;
+  /** Thumbnail link (often i.ytimg.com/vi/<id>/hq720.jpg with a signature). */
   thumbnail: string;
+  /** Link the media was downloaded from. */
+  url?: string;
 }
 
-/** Highest-resolution cover of a YouTube video, used as the project cover. */
+/** The YouTube watch link of a video id. */
+export function youtubeWatchUrl(id: string): string {
+  return `https://www.youtube.com/watch?v=${id}`;
+}
+
+/** 720p cover of a YouTube video, used as the project cover and Discord image. */
 export function youtubeCoverUrl(id: string): string {
-  return `https://i.ytimg.com/vi/${id}/maxresdefault.jpg`;
+  return `https://i.ytimg.com/vi/${id}/hq720.jpg`;
 }
 
-/** Smaller copy to try when the maxresdefault cover does not exist; empty otherwise. */
+/** Sizes tried in order when a YouTube thumbnail file is missing. */
+const COVER_CHAIN: Record<string, string[]> = {
+  maxresdefault: ['maxresdefault', 'sddefault', 'hqdefault', 'mqdefault'],
+  hq720: ['hq720', 'sddefault', 'hqdefault', 'mqdefault'],
+  sddefault: ['sddefault', 'hqdefault', 'mqdefault'],
+  hqdefault: ['hqdefault', 'mqdefault'],
+  mqdefault: ['mqdefault', 'default'],
+  default: ['default'],
+};
+const COVER_NAME = /\/(maxresdefault|sddefault|hq720|hqdefault|mqdefault|default)\.(?:jpe?g|webp|png)$/i;
+
+/**
+ * Every copy of a YouTube thumbnail worth trying, best first. Signed links
+ * (hq720.jpg?sqp=…&rs=…) lose the signature when the file name changes, so the
+ * fallbacks drop the query string. Non-YouTube pictures give back just themselves.
+ */
+export function youtubeCoverCandidates(url: string): string[] {
+  const first = (url || '').trim();
+  if (!first || !/^https?:\/\//i.test(first)) return first ? [first] : [];
+  const base = first.split('?')[0];
+  const match = COVER_NAME.exec(base);
+  if (!match) return [first];
+  const chain = COVER_CHAIN[match[1].toLowerCase()] || [match[1].toLowerCase()];
+  const out = [first];
+  const head = base.slice(0, match.index);
+  for (const size of chain) {
+    const candidate = `${head}/${size}.jpg`;
+    if (!out.includes(candidate)) out.push(candidate);
+  }
+  return out;
+}
+
+/** Next smaller copy to try when a thumbnail does not load; empty when there is none. */
 export function youtubeCoverFallback(url: string): string {
-  return url.includes('maxresdefault') ? url.replace('maxresdefault', 'mqdefault') : '';
+  const list = youtubeCoverCandidates(url);
+  return list.length > 1 ? list[1] : '';
 }
 
 /** Read the video id from a youtube.com / youtu.be link, or a bare 11-character id. */
@@ -63,6 +104,8 @@ export interface YtDone {
   ok: boolean;
   path?: string;
   name?: string;
+  /** Video the file came from, saved with the download. */
+  source?: YtSource;
   error?: string;
 }
 
@@ -71,6 +114,8 @@ export interface YtDownloadOptions {
   mode: 'audio' | 'video';
   format: string;
   height?: number;
+  /** Link and thumbnail of the video, kept with the downloaded file. */
+  source?: YtSource;
 }
 
 interface YtdlpBridge {

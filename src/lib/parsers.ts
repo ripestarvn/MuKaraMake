@@ -38,14 +38,16 @@ export function alignWords(text: string, labels: string[]): { gaps: string[]; ta
   return { gaps, tail: text.slice(cursor) };
 }
 
-function makeLine(start: number, end: number, text: string, words: Word[] = []): Line {
-  return {
+function makeLine(start: number, end: number, text: string, words: Word[] = [], untimed = false): Line {
+  const line: Line = {
     id: uid(),
-    start: Math.max(0, start),
-    end: Math.max(start + 0.05, end),
+    start: untimed ? 0 : Math.max(0, start),
+    end: untimed ? 0 : Math.max(start + 0.05, end),
     text: text.replace(/\s+/g, ' ').trim(),
     words,
   };
+  if (untimed) line.untimed = true;
+  return line;
 }
 
 export function sortLines(lines: Line[]): Line[] {
@@ -365,7 +367,8 @@ export function parsePlainText(text: string): Line[] {
     .split('\n')
     .map((r) => r.trim())
     .filter((r) => r.length > 0);
-  return rows.map((r, i) => makeLine(i * 3, i * 3 + 2.6, r));
+  // Plain text carries no timing: the lines go to the list only, not the timeline.
+  return rows.map((r) => makeLine(0, 0, r, [], true));
 }
 
 /* -------------------------------------------------------------- dispatch */

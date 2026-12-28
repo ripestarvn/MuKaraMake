@@ -12,6 +12,7 @@ import type {
   Word,
 } from '../types';
 import { alignWords, distributeWords } from './parsers';
+import { stripRuby } from './japanese';
 import { uid } from './utils';
 
 /**
@@ -428,9 +429,10 @@ function defaultModules(style: Style): Dict[] {
  */
 function lineToKasRow(line: Line): Dict {
   const startMs = Math.max(0, Math.round(line.start * 1000));
-  const words = line.words.length ? line.words : distributeWords(line.text, line.start, line.end);
+  const baseText = stripRuby(line.text);
+  const words = line.words.length ? line.words : distributeWords(baseText, line.start, line.end);
   const pairs = words
-    .map((word) => ({ word, label: word.text.replace(/\s+/g, ' ').trim() }))
+    .map((word) => ({ word, label: stripRuby(word.text).replace(/\s+/g, ' ').trim() }))
     .filter((p) => p.label !== '');
   const elements: Dict[] = [];
 
@@ -449,7 +451,7 @@ function lineToKasRow(line: Line): Dict {
   };
 
   const walk = alignWords(
-    line.text,
+    baseText,
     pairs.map((p) => p.label),
   );
   if (!walk) {
@@ -478,7 +480,7 @@ function lineToKasRow(line: Line): Dict {
 export function toKAS(lines: Line[], project: Project): string {
   const style = project.style;
   const tpl = project.kas;
-  const items = [...lines].filter((l) => l.text.trim()).sort((a, b) => a.start - b.start);
+  const items = [...lines].filter((l) => !l.untimed && l.text.trim()).sort((a, b) => a.start - b.start);
 
   const fallbackRows: [RowLayout, RowLayout] = [
     { align: style.align, x: style.posX, y: style.posY },

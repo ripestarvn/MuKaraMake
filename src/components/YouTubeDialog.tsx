@@ -42,13 +42,14 @@ const ALL_SOURCES: Record<LyricsSourceId, boolean> = {
   lrclib: true,
 };
 
-const coverOf = (entry: YtEntry): string => entry.thumbnail.replace('mqdefault', 'maxresdefault');
+const coverOf = (entry: YtEntry): string => entry.thumbnail || youtubeCoverUrl(entry.id);
 
 const sourceOf = (entry: YtEntry): YtSource => ({
   id: entry.id,
   title: entry.title,
   channel: entry.channel,
-  thumbnail: entry.thumbnail,
+  thumbnail: entry.thumbnail || youtubeCoverUrl(entry.id),
+  url: `https://www.youtube.com/watch?v=${entry.id}`,
 });
 
 interface PreviewState {
@@ -398,6 +399,7 @@ export function YouTubeDialog({
         mode,
         format,
         height: quality,
+        source: sourceOf(selected),
       });
       if (!result.ok || !result.jobId) {
         setError(result.error || 'Could not start the download.');
@@ -426,7 +428,9 @@ export function YouTubeDialog({
           return;
         }
         const file = base64ToFile(result.data, result.name, result.mime || 'application/octet-stream');
-        const source = selected ? sourceOf(selected) : undefined;
+        // Use the link saved with this download (the user may have clicked
+        // another search result while it was downloading).
+        const source = done.source ?? (selected ? sourceOf(selected) : undefined);
         if (kind === 'audio') onUseAudio(file, source);
         else onUseVideo(file, source);
       } catch (e) {
@@ -514,7 +518,7 @@ export function YouTubeDialog({
       title: c.title || selected?.title || '',
       artist: c.artist || selected?.channel || '',
       source: c.sourceName,
-      cover: selected ? youtubeCoverUrl(selected.id) : '',
+      cover: selected ? selected.thumbnail || youtubeCoverUrl(selected.id) : '',
     });
   }, [preview, selected, onUseLyrics]);
 

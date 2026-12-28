@@ -2,8 +2,9 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNod
 import { createPortal } from 'react-dom';
 import type { Line } from '../types';
 import { alignWords } from '../lib/parsers';
+import { stripRuby } from '../lib/japanese';
 import { LYRICS_SOURCES, type LyricsCandidate } from '../lib/lyricsSources';
-import { formatDuration } from '../lib/ytdlp';
+import { formatDuration, youtubeCoverCandidates } from '../lib/ytdlp';
 
 /** How the lyrics sit around the playing YouTube video. */
 export type PreviewLayout = 'video' | 'subtitle' | 'audio';
@@ -69,12 +70,13 @@ function LineText({
   clock: number;
   wordSync: boolean;
 }) {
-  if (!active || !wordSync || line.words.length < 2) return <>{line.text}</>;
+  const base = stripRuby(line.text);
+  if (!active || !wordSync || line.words.length < 2) return <>{base}</>;
   const aligned = alignWords(
-    line.text,
-    line.words.map((w) => w.text),
+    base,
+    line.words.map((w) => stripRuby(w.text)),
   );
-  if (!aligned) return <>{line.text}</>;
+  if (!aligned) return <>{base}</>;
   const parts: ReactNode[] = [];
   const words = line.words;
   words.forEach((w, wi) => {
@@ -85,9 +87,9 @@ function LineText({
     const paint = Math.max(0, Math.min(1, (clock - from) / (to - from)));
     parts.push(
       <span key={`w${wi}`} className="lp-w" style={{ '--p': paint } as CSSProperties}>
-        <span className="lp-w-base">{w.text}</span>
+        <span className="lp-w-base">{stripRuby(w.text)}</span>
         <span className="lp-w-fill" aria-hidden>
-          {w.text}
+          {stripRuby(w.text)}
         </span>
       </span>,
     );
@@ -210,10 +212,10 @@ export function LyricsPreview({
 
   const changeCover = () => {
     setCover((cur) => {
-      if (cur.includes('maxresdefault')) return cur.replace('maxresdefault', 'hqdefault');
-      if (cur.includes('mqdefault')) return cur.replace('mqdefault', 'hqdefault');
-      if (cur.includes('hqdefault')) return cur.replace('hqdefault', 'sddefault');
-      return cur;
+      const list = youtubeCoverCandidates(cur);
+      const at = list.indexOf(cur);
+      if (at >= 0 && at + 1 < list.length) return list[at + 1];
+      return list[list.length - 1] || cur;
     });
   };
 
@@ -457,10 +459,10 @@ export function LyricsPreview({
                     <LineText line={lines[active]} active clock={lyricClock} wordSync={wordSync} />
                   </div>
                 ) : (
-                  <div className="lp-subs-cur dim">{lines[0].text}</div>
+                  <div className="lp-subs-cur dim">{stripRuby(lines[0].text)}</div>
                 )}
                 {active >= 0 && active + 1 < lines.length && (
-                  <div className="lp-subs-side next">{lines[active + 1].text}</div>
+                  <div className="lp-subs-side next">{stripRuby(lines[active + 1].text)}</div>
                 )}
               </>
             ) : (

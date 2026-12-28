@@ -119,6 +119,12 @@ export function baseName(name: string): string {
  * A line that would collide with the previous one on its row takes the other
  * free row instead.
  */
+/** Timed lines come first, in time order; untimed lines follow in list order. */
+export function compareLines(a: Line, b: Line): number {
+  if (!!a.untimed !== !!b.untimed) return a.untimed ? 1 : -1;
+  return a.start - b.start;
+}
+
 export function arrangeRows(lines: Line[], rowCount = 2): Line[] {
   const rows = Math.max(1, Math.min(2, Math.floor(rowCount) || 2));
   const rowEnd = [0, 0].map(() => -1);

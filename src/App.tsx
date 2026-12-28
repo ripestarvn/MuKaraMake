@@ -16,6 +16,7 @@ import {
   type Project,
   type SongInfo,
   type Style,
+  type Word,
 } from './types';
 import { alignWords, distributeWords, parseLyricsFile, parsePlainText } from './lib/parsers';
 import {
@@ -66,6 +67,7 @@ import {
   arrangeRows,
   assignLyricRows,
   baseName,
+  compareLines,
   downloadBlob,
   downloadText,
   formatTime,
@@ -179,6 +181,30 @@ function Dialog({
   );
 }
 
+/** Record sync session: lines are timed in order, one word per Space press. */
+interface RecordSession {
+  /** Line ids to time, in order. */
+  order: string[];
+  /** Current entry in order. */
+  index: number;
+  /** Word boxes of the line being timed, filled as Space is pressed. */
+  words: Word[];
+  /** Next word index Space will release (equals words.length while the last word is held). */
+  wordIndex: number;
+  /** The last word was released and Space is still held: its release closes the line. */
+  holding: boolean;
+  total: number;
+}
+
+/** What the toolbar shows while Record sync is running. */
+interface RecordInfo {
+  line: number;
+  total: number;
+  word: number;
+  words: number;
+  holding: boolean;
+}
+
 /* ------------------------------------------------------------------- app */
 
 export default function App() {
@@ -196,12 +222,15 @@ export default function App() {
   const [playing, setPlaying] = useState(false);
   const [volume, setVolume] = useState(0.9);
   const [tapMode, setTapMode] = useState<'off' | 'line' | 'word'>('off');
+  /** Record sync (guide: Record, then Space for each word): live status, null when idle. */
+  const [recordInfo, setRecordInfo] = useState<RecordInfo | null>(null);
+  const recording = !!recordInfo;
   const [toast, setToast] = useState('');
   const [busyLabel, setBusyLabel] = useState('');
   const [pasteOpen, setPasteOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [pasteText, setPasteText] = useState('');
-  const [pasteSpread, setPasteSpread] = useState(true);
+  const [pasteSpread, setPasteSpread] = useState(false);
   const [pasteAppend, setPasteAppend] = useState(false);
   const [exportStage, setExportStage] = useState<'closed' | 'options' | 'progress'>('closed');
   const [exportProgress, setExportProgress] = useState(0);
@@ -261,6 +290,7 @@ export default function App() {
   const audioDataRef = useRef('');
   const bgDataRef = useRef('');
   const tapRef = useRef<{ lineId: string | null; wordIndex: number }>({ lineId: null, wordIndex: 0 });
+  const recordRef = useRef<RecordSession | null>(null);
   const audioNameRef = useRef(audioName);
   audioNameRef.current = audioName;
   /** Signature of the last written draft; unchanged work is not written again. */
@@ -425,7 +455,7 @@ export default function App() {
           ...found.project.style,
           rows: cloneRows(found.project.style.rows),
         },
-        lines: [...found.project.lines].sort((a, b) => a.start - b.start),
+        lines: [...found.project.lines].sort(compareLines),
         midi: found.project.midi
           ? {
               ...found.project.midi,
@@ -513,7 +543,10 @@ export default function App() {
         playing,
         position: engine.currentTime,
         duration: engine.duration,
-        cover: project.cover || project.songInfo?.cover,
+        // The YouTube thumbnail of the downloaded media goes to Discord first;
+        // a picture picked on this computer stays offline (not a public link).
+        cover: project.source?.thumbnail || project.cover || project.songInfo?.cover,
+        sourceUrl: project.source?.url,
         theme: settings.theme,
         showCover: settings.discordCover,
       }),
@@ -525,6 +558,8 @@ export default function App() {
     project.songInfo?.title,
     project.songInfo?.artist,
     project.cover,
+    project.source?.thumbnail,
+    project.source?.url,
     project.songInfo?.cover,
     settings.theme,
     settings.discordCover,
@@ -534,7 +569,15 @@ export default function App() {
   /* --------------------------------------------------------------- clock */
 
   useEffect(() => {
-    engine.onEnded = () => setPlaying(false);
+    engine.onEnded = () => {
+      setPlaying(false);
+      const session = recordRef.current;
+      // While Space is held, its release still closes the line at the end of the song.
+      if (!session || session.holding) return;
+      recordRef.current = null;
+      setRecordInfo(null);
+      notify('The song ended before the sync finished.');
+    };
     let raf = 0;
     let last = 0;
     const tick = (ts: number) => {
@@ -551,7 +594,7 @@ export default function App() {
       cancelAnimationFrame(raf);
       engine.onEnded = null;
     };
-  }, [engine]);
+  }, [engine, notify]);
 
   // A freshly loaded background video starts paused: put it on the clock right away.
   useEffect(() => {
@@ -613,13 +656,25 @@ export default function App() {
         .map((line) => {
           if (line.id !== id) return line;
           const merged: Line = { ...line, ...patch };
+          // Typing a start or end time places an untimed line on the timeline.
+          if (patch.start !== undefined || patch.end !== undefined) {
+            merged.untimed = false;
+            if (line.untimed) {
+              merged.start = Math.max(0, merged.start);
+              if (patch.start !== undefined) {
+                merged.end = Math.max(merged.start + 0.1, patch.end ?? merged.start + 2.6);
+              } else {
+                merged.start = Math.max(0, merged.end - 2.6);
+              }
+            }
+          }
           if (patch.text !== undefined && patch.text !== line.text && line.words.length > 0) {
             merged.words = distributeWords(patch.text, merged.start, merged.end);
           }
-          if (merged.end <= merged.start) merged.end = merged.start + 0.1;
+          if (!merged.untimed && merged.end <= merged.start) merged.end = merged.start + 0.1;
           return merged;
         })
-        .sort((a, b) => a.start - b.start);
+        .sort(compareLines);
       return { ...p, lines };
     });
   }, []);
@@ -649,7 +704,7 @@ export default function App() {
   const addLine = useCallback(() => {
     const start = Math.max(0, engine.currentTime);
     const line: Line = { id: uid(), start, end: start + 2.6, text: '', words: [] };
-    setProject((p) => ({ ...p, lines: [...p.lines, line].sort((a, b) => a.start - b.start) }));
+    setProject((p) => ({ ...p, lines: [...p.lines, line].sort(compareLines) }));
     setSelectedId(line.id);
   }, [engine]);
 
@@ -688,12 +743,15 @@ export default function App() {
     (delta: number) => {
       setProject((p) => ({
         ...p,
-        lines: p.lines.map((line) => ({
-          ...line,
-          start: Math.max(0, line.start + delta),
-          end: Math.max(0.1, line.end + delta),
-          words: line.words.map((w) => ({ ...w, start: Math.max(0, w.start + delta), end: Math.max(0, w.end + delta) })),
-        })),
+        lines: p.lines.map((line) => {
+          if (line.untimed) return line;
+          return {
+            ...line,
+            start: Math.max(0, line.start + delta),
+            end: Math.max(0.1, line.end + delta),
+            words: line.words.map((w) => ({ ...w, start: Math.max(0, w.start + delta), end: Math.max(0, w.end + delta) })),
+          };
+        }),
       }));
       notify(`Shifted all lines by ${delta > 0 ? '+' : ''}${delta.toFixed(2)}s`);
     },
@@ -713,8 +771,15 @@ export default function App() {
     if (index < 0) index = lines.findIndex((l) => l.start > t);
     if (index < 0) index = lines.length - 1;
     const next = lines.map((line, i) => {
-      if (i === index) return { ...line, start: t, end: Math.max(t + 0.3, line.end) };
-      if (i === index - 1) return { ...line, end: Math.max(line.start + 0.1, t) };
+      if (i === index) {
+        return {
+          ...line,
+          start: t,
+          end: line.untimed ? t + 2.6 : Math.max(t + 0.3, line.end),
+          untimed: false,
+        };
+      }
+      if (i === index - 1 && !line.untimed) return { ...line, end: Math.max(line.start + 0.1, t) };
       return line;
     });
     setProject((p) => ({ ...p, lines: next }));
@@ -766,6 +831,151 @@ export default function App() {
     else if (tapMode === 'word') tapWord();
   }, [tapMode, tapLine, tapWord]);
 
+  /* ------------------------------------------------------- record syncing */
+
+  /** The word boxes of a line: its own syllables when it has them, else split by spaces. */
+  const wordTextsFor = useCallback((line: Line): string[] => {
+    if (line.words.length > 1) return line.words.map((w) => w.text);
+    return distributeWords(line.text, 0, 1).map((w) => w.text);
+  }, []);
+
+  const showRecordInfo = useCallback(() => {
+    const session = recordRef.current;
+    if (!session) {
+      setRecordInfo(null);
+      return;
+    }
+    setRecordInfo({
+      line: session.index + 1,
+      total: session.total,
+      word: session.wordIndex,
+      words: session.words.length,
+      holding: session.holding,
+    });
+  }, []);
+
+  /** Leave record mode: stop the song and report what was done. */
+  const endRecord = useCallback(
+    (message: string) => {
+      if (!recordRef.current) return;
+      recordRef.current = null;
+      engine.pause();
+      setPlaying(false);
+      setRecordInfo(null);
+      notify(message);
+    },
+    [engine, notify],
+  );
+
+  const stopRecord = useCallback(() => {
+    const session = recordRef.current;
+    if (!session) return;
+    const done = session.index;
+    endRecord(
+      done > 0
+        ? `Recording stopped — ${done} line${done === 1 ? '' : 's'} timed.`
+        : 'Recording stopped.',
+    );
+  }, [endRecord]);
+
+  /**
+   * Record sync, like the guide: click the first lyric line, press Record, and
+   * press Space when each word is sung. Hold Space on the last word of a line
+   * and release it when the line ends; that release closes the line and moves
+   * on to the next one. A line that already has a time is synced again alone,
+   * with a short lead-in before it.
+   */
+  const startRecord = useCallback(() => {
+    if (recordRef.current) return;
+    if (!engine.hasAudio) {
+      notify('Choose a song first: click the music note (or File → Import audio).');
+      return;
+    }
+    const lines = linesRef.current.filter((l) => l.text.trim());
+    if (!lines.length) {
+      notify('Add or paste lyrics first.');
+      return;
+    }
+    const picked = lines.findIndex((l) => l.id === selectedId);
+    const firstUntimed = lines.findIndex((l) => l.untimed);
+    const startIndex = picked >= 0 ? picked : Math.max(0, firstUntimed);
+    const first = lines[startIndex];
+    const resync = !first.untimed && first.end > first.start;
+    const order = (resync ? [first] : lines.slice(startIndex)).map((l) => l.id);
+    const words = wordTextsFor(first).map((text) => ({ text, start: 0, end: 0 }));
+    if (!words.length) {
+      notify('That line has no words to sync.');
+      return;
+    }
+    const here = engine.currentTime;
+    const from = resync ? Math.max(0, first.start - 2.5) : here >= engine.duration - 0.1 ? 0 : Math.max(0, here);
+    if (tapMode !== 'off') setTapMode('off');
+    engine.seek(from);
+    engine.play();
+    setPlaying(engine.playing);
+    setNow(engine.currentTime);
+    recordRef.current = { order, index: 0, words, wordIndex: 0, holding: false, total: order.length };
+    setSelectedId(first.id);
+    setRecordInfo({ line: 1, total: order.length, word: 0, words: words.length, holding: false });
+    (document.activeElement as HTMLElement | null)?.blur?.();
+  }, [engine, selectedId, tapMode, notify, wordTextsFor]);
+
+  /** Space pressed: release the next word of the line at the playhead. */
+  const recordPress = useCallback(() => {
+    const session = recordRef.current;
+    if (!session || session.holding || session.wordIndex >= session.words.length) return;
+    const t = engine.currentTime;
+    const i = session.wordIndex;
+    if (i > 0) {
+      const prev = session.words[i - 1];
+      prev.end = Math.max(prev.start + 0.05, t);
+    }
+    session.words[i] = { ...session.words[i], start: t, end: t + 0.05 };
+    if (i === session.words.length - 1) {
+      // Last word: wait for the Space release to close the line.
+      session.holding = true;
+      session.wordIndex = session.words.length;
+    } else {
+      session.wordIndex = i + 1;
+    }
+    showRecordInfo();
+  }, [engine, showRecordInfo]);
+
+  /** Space released after the last word: close the line at the playhead and move on. */
+  const recordRelease = useCallback(() => {
+    const session = recordRef.current;
+    if (!session || !session.holding) return;
+    session.holding = false;
+    const lineId = session.order[session.index];
+    const line = linesRef.current.find((l) => l.id === lineId);
+    if (!line) {
+      endRecord('Recording stopped.');
+      return;
+    }
+    const t = engine.currentTime;
+    const words = session.words.map((w) => ({ ...w }));
+    const last = words[words.length - 1];
+    last.end = Math.max(last.start + 0.05, t);
+    const start = words[0].start;
+    const end = Math.max(start + 0.1, last.end);
+    updateLine(lineId, { start, end, words: words.length > 1 ? words : [], untimed: false });
+    // Move to the next line of the session (skip any line emptied meanwhile).
+    while (session.index + 1 < session.order.length) {
+      session.index += 1;
+      const next = linesRef.current.find((l) => l.id === session.order[session.index]);
+      const texts = next ? wordTextsFor(next) : [];
+      if (next && texts.length) {
+        session.words = texts.map((text) => ({ text, start: 0, end: 0 }));
+        session.wordIndex = 0;
+        setSelectedId(next.id);
+        showRecordInfo();
+        return;
+      }
+    }
+    const done = session.index + 1;
+    endRecord(`Synced ${done} line${done === 1 ? '' : 's'} — check the timing and fine-tune if needed.`);
+  }, [engine, updateLine, wordTextsFor, showRecordInfo, endRecord]);
+
   const autoDistribute = useCallback(() => {
     const lines = linesRef.current;
     if (!lines.length) {
@@ -779,6 +989,7 @@ export default function App() {
     const step = span / lines.length;
     const next = lines.map((line, i) => ({
       ...line,
+      untimed: false,
       start: padStart + step * i,
       end: padStart + step * (i + 1) - Math.min(0.15, step * 0.12),
       words: [],
@@ -896,19 +1107,12 @@ export default function App() {
         const text = decodeTextBytes(new Uint8Array(await file.arrayBuffer()));
         const parsed = parseLyricsFile(file.name, text);
         if (!parsed.length) throw new Error('empty');
-        // Guard against files whose timing could not be read: without this every
-        // line would sit stacked on 0:00 and the timeline would look stuck.
-        const noTiming = parsed.length > 2 && parsed.every((l) => Math.abs(l.start) < 0.001);
+        // Plain text carries no timing: those lines stay in the list (and off the
+        // timeline) until they are timed by hand, tap sync or Auto spread.
+        const untimed = parsed.some((l) => l.untimed);
         // Imports alternate between the two rows (line 1 → row 1, line 2 → row 2, …)
         // so a song uses both rows without clicking the row column by hand.
-        const lines = arrangeRows(
-          noTiming
-            ? parsed.map((l, i) => {
-                const start = i * 3;
-                return { ...l, start, end: start + 2.6, words: distributeWords(l.text, start, start + 2.6) };
-              })
-            : parsed,
-        );
+        const lines = arrangeRows(parsed);
         setProject((p) => ({
           ...p,
           title: p.title === 'Untitled' ? baseName(file.name) : p.title,
@@ -916,8 +1120,8 @@ export default function App() {
         }));
         setSelectedId(lines[0].id);
         notify(
-          noTiming
-            ? `Imported ${lines.length} lines from ${file.name} — no timing in the file, spread evenly.`
+          untimed
+            ? `Imported ${lines.length} lines from ${file.name} — not on the timeline until timed.`
             : `Imported ${lines.length} lines from ${file.name}`,
         );
       } catch {
@@ -1030,7 +1234,7 @@ export default function App() {
       backgroundName: background.kind === 'none' ? '' : background.name,
       duration: engine.duration || 0,
       artist: p.artist || p.songInfo?.artist || '',
-      cover: p.cover || p.songInfo?.cover || '',
+      cover: p.cover || p.source?.thumbnail || p.songInfo?.cover || '',
       project: p,
       audio: audioDataRef.current ? { data: audioDataRef.current, name: audioName } : null,
       background:
@@ -1072,16 +1276,20 @@ export default function App() {
       },
       fallbackName: string,
     ) => {
-        const lines = (Array.isArray(raw.lines) ? raw.lines : []).map((line): Line => ({
-          id: line.id || uid(),
-          start: Number(line.start) || 0,
-          end: Number(line.end) || 1,
-          text: String(line.text ?? ''),
-          words: Array.isArray(line.words)
-            ? line.words.map((w) => ({ text: String(w.text), start: Number(w.start) || 0, end: Number(w.end) || 0 }))
-            : [],
-          row: line.row === 1 ? 1 : 0,
-        }));
+        const lines = (Array.isArray(raw.lines) ? raw.lines : []).map((line): Line => {
+          const untimed = line.untimed === true;
+          return {
+            id: line.id || uid(),
+            start: untimed ? 0 : Number(line.start) || 0,
+            end: untimed ? 0 : Number(line.end) || 1,
+            text: String(line.text ?? ''),
+            words: Array.isArray(line.words)
+              ? line.words.map((w) => ({ text: String(w.text), start: Number(w.start) || 0, end: Number(w.end) || 0 }))
+              : [],
+            row: line.row === 1 ? 1 : 0,
+            ...(untimed ? { untimed: true } : {}),
+          };
+        });
         const midi = raw.midi && Array.isArray(raw.midi.notes)
           ? {
               fileName: String(raw.midi.fileName || 'midi'),
@@ -1112,15 +1320,28 @@ export default function App() {
                 : [],
             }
           : undefined;
+        const source =
+          raw.source && typeof raw.source === 'object' && typeof raw.source.thumbnail === 'string'
+            ? {
+                url: typeof raw.source.url === 'string' ? raw.source.url : '',
+                videoId: typeof raw.source.videoId === 'string' ? raw.source.videoId : '',
+                title: typeof raw.source.title === 'string' ? raw.source.title : '',
+                channel: typeof raw.source.channel === 'string' ? raw.source.channel : '',
+                thumbnail: raw.source.thumbnail,
+                savedAt: Number(raw.source.savedAt) || undefined,
+              }
+            : undefined;
         setProject({
           version: 1,
           title: raw.title || baseName(fallbackName),
-          lines: lines.sort((a, b) => a.start - b.start),
+          lines: lines.sort(compareLines),
           style: { ...DEFAULT_STYLE, ...(raw.style || {}) },
           kas: raw.kas,
           midi,
+          songInfo: raw.songInfo,
           cover: typeof raw.cover === 'string' ? raw.cover : undefined,
           artist: typeof raw.artist === 'string' ? raw.artist : undefined,
+          source,
         });
         setSelectedId(null);
         engine.pause();
@@ -1262,14 +1483,28 @@ export default function App() {
     window.open(GITHUB_URL, '_blank', 'noopener,noreferrer');
   }, []);
 
-  /** A YouTube item gives the project its cover and artist when it has none yet. */
+  /**
+   * A YouTube item gives the project its cover, artist and thumbnail when it
+   * has none yet. The download link is kept with the project so the thumbnail
+   * can be shown again after it is reopened (project card, music player, Discord).
+   */
   const applyYoutubeSource = useCallback((source?: YtSource) => {
     if (!source) return;
+    const thumbnail = (source.thumbnail || '').trim() || youtubeCoverUrl(source.id);
+    const url = (source.url || '').trim() || `https://www.youtube.com/watch?v=${source.id}`;
     setProject((p) => ({
       ...p,
       title: p.title === 'Untitled' && source.title ? source.title : p.title,
       artist: p.artist || source.channel || '',
-      cover: p.cover || youtubeCoverUrl(source.id),
+      cover: p.cover || thumbnail,
+      source: {
+        url,
+        videoId: source.id,
+        title: source.title || '',
+        channel: source.channel || '',
+        thumbnail,
+        savedAt: Date.now(),
+      },
     }));
   }, []);
 
@@ -1403,22 +1638,39 @@ export default function App() {
       const step = Math.max(0.6, (duration - 2) / parsed.length);
       next = parsed.map((line, i) => ({
         ...line,
+        untimed: false,
         start: 1 + step * i,
         end: 1 + step * (i + 1) - Math.min(0.15, step * 0.12),
       }));
     }
-    // Pasted lyrics alternate rows exactly like a file import.
+    // Pasted lyrics alternate rows exactly like a file import. Without the
+    // spread option they stay untimed, so no blocks are placed on the timeline.
     setProject((p) => ({ ...p, lines: arrangeRows(pasteAppend ? [...p.lines, ...next] : next) }));
     setSelectedId(next[0]?.id ?? null);
     setPasteOpen(false);
     setPasteText('');
-    notify(`Imported ${next.length} lines.`);
+    notify(
+      pasteSpread
+        ? `Imported ${next.length} lines.`
+        : `Imported ${next.length} lines — not on the timeline until timed.`,
+    );
   }, [pasteText, pasteSpread, pasteAppend, engine, notify]);
 
   /* ------------------------------------------------------------ shortcuts */
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // Record sync owns Space: press releases the next word, hold at the line end.
+      if (e.code === 'Space' && recordRef.current) {
+        e.preventDefault();
+        if (!e.repeat) recordPress();
+        return;
+      }
+      if (e.key === 'Escape' && recordRef.current) {
+        e.preventDefault();
+        stopRecord();
+        return;
+      }
       const target = e.target as HTMLElement | null;
       const typing =
         !!target &&
@@ -1459,9 +1711,19 @@ export default function App() {
         removeLine(selectedId);
       }
     };
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code === 'Space' && recordRef.current) {
+        e.preventDefault();
+        recordRelease();
+      }
+    };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [engine, tap, tapMode, selectedId, removeLine, saveProject]);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keyup', onKeyUp);
+    };
+  }, [engine, tap, tapMode, selectedId, removeLine, saveProject, recordPress, recordRelease, stopRecord]);
 
   /* -------------------------------------------------------------- menus */
 
@@ -1561,6 +1823,10 @@ export default function App() {
       {
         title: 'Tools',
         items: [
+          {
+            label: `${recording ? '✓ ' : ''}Record sync`,
+            onClick: () => (recordRef.current ? stopRecord() : startRecord()),
+          },
           { label: `${tapMode === 'line' ? '✓ ' : ''}Line tap sync`, onClick: () => setTapMode(tapMode === 'line' ? 'off' : 'line') },
           { label: `${tapMode === 'word' ? '✓ ' : ''}Word tap sync`, onClick: () => setTapMode(tapMode === 'word' ? 'off' : 'word') },
           { sep: true },
@@ -1598,6 +1864,9 @@ export default function App() {
       lang,
       selectedId,
       tapMode,
+      recording,
+      startRecord,
+      stopRecord,
       newProject,
       saveProject,
       exportProjectFile,
@@ -1620,6 +1889,10 @@ export default function App() {
   /* ---------------------------------------------------------------- view */
 
   const togglePlay = () => {
+    if (recordRef.current) {
+      stopRecord();
+      return;
+    }
     if (engine.playing) engine.pause();
     else engine.play();
     setPlaying(engine.playing);
@@ -1627,10 +1900,11 @@ export default function App() {
 
   const seek = useCallback(
     (t: number) => {
+      if (recordRef.current) stopRecord();
       engine.seek(t);
       setNow(engine.currentTime);
     },
-    [engine],
+    [engine, stopRecord],
   );
 
   const openPaste = useCallback(() => setPasteOpen(true), []);
@@ -1684,7 +1958,7 @@ export default function App() {
             audioName,
             saved: !!docId,
             artist: project.artist || project.songInfo?.artist || '',
-            cover: project.cover || project.songInfo?.cover || '',
+            cover: project.cover || project.source?.thumbnail || project.songInfo?.cover || '',
           }}
           theme={settings.theme}
           onNew={() => {
@@ -1746,6 +2020,7 @@ export default function App() {
             background={background}
             engine={engine}
             hasLines={project.lines.length > 0}
+            paused={exportStage === 'progress'}
           />
           <Transport
             now={now}
@@ -1753,8 +2028,11 @@ export default function App() {
             playing={playing}
             volume={volume}
             audioName={audioName}
+            cover={project.cover || project.source?.thumbnail || project.songInfo?.cover || ''}
             onToggle={togglePlay}
+            onPickAudio={() => audioInput.current?.click()}
             onStop={() => {
+              if (recordRef.current) stopRecord();
               engine.pause();
               engine.seek(0);
               setNow(0);
@@ -1789,6 +2067,9 @@ export default function App() {
         tapMode={tapMode}
         onTapMode={setTapMode}
         onTap={tap}
+        recording={recording}
+        recordInfo={recordInfo}
+        onToggleRecord={() => (recordRef.current ? stopRecord() : startRecord())}
         onAutoDistribute={autoDistribute}
         onGenerateWords={generateWords}
         onMidiChannel={setMidiChannel}
@@ -1978,7 +2259,10 @@ export default function App() {
             </>
           }
         >
-          <div className="muted">One lyric line per row. Timing is generated automatically.</div>
+          <div className="muted">
+            One lyric line per row. Lines stay off the timeline until you time them (Record, Line tap or a typed time).
+            Check “Spread across the audio” to place them evenly right away.
+          </div>
           <textarea
             autoFocus
             value={pasteText}

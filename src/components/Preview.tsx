@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import type { AudioEngine } from '../lib/audioEngine';
 import { drawFrame } from '../lib/renderer';
 import type { BackgroundMedia, Project } from '../types';
+import { youtubeCoverCandidates } from '../lib/ytdlp';
+import { stripRuby, warmJapaneseReadings } from '../lib/japanese';
 
 interface Props {
   project: Project;
@@ -10,9 +12,11 @@ interface Props {
   hasLines: boolean;
   /** Click in project pixels, used by the MIDI channel card. */
   onCanvasClick?: (x: number, y: number) => void;
+  /** Stop drawing while an offline export is using the machine. */
+  paused?: boolean;
 }
 
-export function Preview({ project, background, engine, hasLines, onCanvasClick }: Props) {
+export function Preview({ project, background, engine, hasLines, onCanvasClick, paused = false }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [box, setBox] = useState({ w: 0, h: 0 });
@@ -20,6 +24,16 @@ export function Preview({ project, background, engine, hasLines, onCanvasClick }
   const bgRef = useRef(background);
   projectRef.current = project;
   bgRef.current = background;
+
+  // Fetch kana readings for the kanji of this project before the first frames.
+  useEffect(() => {
+    const texts: string[] = [];
+    for (const line of project.lines) {
+      texts.push(stripRuby(line.text));
+      if (line.words.length > 1) texts.push(line.words.map((w) => stripRuby(w.text)).join(' '));
+    }
+    if (texts.length) warmJapaneseReadings(texts);
+  }, [project.lines]);
 
   useEffect(() => {
     const el = wrapRef.current;
@@ -35,6 +49,7 @@ export function Preview({ project, background, engine, hasLines, onCanvasClick }
   }, []);
 
   useEffect(() => {
+    if (paused) return;
     let raf = 0;
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -50,7 +65,7 @@ export function Preview({ project, background, engine, hasLines, onCanvasClick }
     };
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
-  }, [engine]);
+  }, [engine, paused]);
 
   const aspect = project.style.width / project.style.height;
   let stageW = box.w;
@@ -59,6 +74,14 @@ export function Preview({ project, background, engine, hasLines, onCanvasClick }
     stageH = box.h;
     stageW = stageH * aspect;
   }
+
+  // On a freshly opened project with no background yet, show its cover (the
+  // YouTube thumbnail of the downloaded song) behind the empty-stage hint.
+  const cover = project.cover || project.source?.thumbnail || '';
+  const covers = cover ? youtubeCoverCandidates(cover) : [];
+  const [coverStep, setCoverStep] = useState(0);
+  useEffect(() => setCoverStep(0), [cover]);
+  const coverSrc = covers.length ? covers[Math.min(coverStep, covers.length - 1)] : '';
 
   return (
     <div className="stage-wrap" ref={wrapRef}>
@@ -75,6 +98,15 @@ export function Preview({ project, background, engine, hasLines, onCanvasClick }
             onCanvasClick(x, y);
           }}
         />
+        {!hasLines && background.kind === 'none' && coverSrc && (
+          <img
+            className="stage-cover"
+            src={coverSrc}
+            alt=""
+            draggable={false}
+            onError={() => setCoverStep((n) => Math.min(n + 1, covers.length - 1))}
+          />
+        )}
         {!hasLines && background.kind === 'none' && (
           <div className="stage-empty">
             <strong>Import lyrics to get started</strong>

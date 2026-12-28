@@ -126,6 +126,14 @@ const VI: Record<string, string> = {
   Theme: 'Giao diện',
   Dark: 'Tối',
   Light: 'Sáng',
+  'Soft glow': 'Sáng mờ',
+  'Cotton pink': 'Hồng pastel',
+  'Mint cream': 'Bạc hà',
+  'Peach cream': 'Đào kem',
+  'Blue sky': 'Trời xanh',
+  'Coral night': 'Đêm san hô',
+  'Slate night': 'Đêm xám',
+  'Midnight blue': 'Xanh đêm',
 
   // File menu
   'Welcome / My projects': 'Trang chủ / Dự án của tôi',
@@ -246,6 +254,47 @@ const VI: Record<string, string> = {
   'Pastel blue + pink': 'Pastel xanh + hồng',
   'Bold italic, blue row and pink row, soft glow in the row colour.':
     'Nghiêng, đậm, hàng xanh và hàng hồng, quầng sáng cùng màu hàng.',
+  'Japanese · green outline': 'Tiếng Nhật · viền xanh lá',
+  'White text, green outline that sweeps with the song, furigana above kanji. Type 死(し) or {死|し} for readings.':
+    'Chữ trắng, viền xanh lá chạy theo lời, furigana trên chữ Hán. Gõ 死(し) hoặc {死|し} để nhập cách đọc.',
+  'Japanese · romaji': 'Tiếng Nhật · kèm romaji',
+  'Big romaji karaoke line with the small Japanese line above it, furigana and green outline sweep.':
+    'Dòng romaji lớn chạy karaoke, dòng tiếng Nhật nhỏ ở trên, có furigana và viền xanh lá chạy theo lời.',
+  'Japanese karaoke': 'Karaoke tiếng Nhật',
+  'furigana above kanji': 'furigana trên chữ Hán',
+  'Ruby size': 'Cỡ furigana',
+  Romaji: 'Romaji',
+  'romaji karaoke line': 'dòng romaji chạy karaoke',
+  'Small text': 'Chữ nhỏ',
+  'Karaoke effect': 'Hiệu ứng chạy chữ',
+  'Fill colour': 'Tô màu chữ',
+  'Outline colour': 'Đổi màu viền',
+  'Write readings right after the kanji: 死(し)にたい or {死|し}にたい. Only kana inside brackets counts as a reading. Romaji is made from kana and readings; put spaces where words should break.':
+    'Gõ cách đọc ngay sau chữ Hán: 死(し)にたい hoặc {死|し}にたい. Chỉ phần trong ngoặc toàn kana mới được tính là cách đọc. Romaji được tạo từ kana và cách đọc; thêm dấu cách ở chỗ muốn ngắt từ.',
+  'Guide looks': 'Kiểu từ bài hướng dẫn',
+  'Open article': 'Mở bài viết',
+  'Sync from sources': 'Đồng bộ từ nguồn',
+  Sync: 'Đồng bộ',
+  'not reachable': 'không đọc được',
+  'Reading the source articles…': 'Đang đọc các bài viết nguồn…',
+  'Bundled guide looks. Sync to check the source articles.':
+    'Kiểu mẫu có sẵn trong app. Đồng bộ để kiểm tra các bài viết nguồn.',
+  'Sources reachable': 'Số nguồn đọc được',
+  'article(s) changed': 'bài viết đã thay đổi',
+  'last sync': 'đồng bộ lúc',
+  'the article changed since the last sync': 'bài viết đã thay đổi kể từ lần đồng bộ trước',
+  'Kara Title Maker default': 'Mặc định Kara Title Maker',
+  'Segoe UI 64, white fill, blue wipe #2f7bff → #8fd0ff, black 3 px outline, shadow 12 px down, row 1 left and row 2 right.':
+    'Segoe UI 64, chữ trắng, chữ chạy xanh #2f7bff → #8fd0ff, viền đen 3 px, bóng đổ xuống 12 px, hàng 1 trái và hàng 2 phải.',
+  'Duet: male · female': 'Song ca: nam · nữ',
+  'Row 1 blue wipe, row 2 red wipe (running colours of the app), white fill, black outline. Row 1 left, row 2 right.':
+    'Hàng 1 chữ chạy xanh, hàng 2 chữ chạy đỏ (màu chạy của app gốc), chữ trắng, viền đen. Hàng 1 trái, hàng 2 phải.',
+  'Blue wipe, red outline (sample)': 'Chữ chạy xanh, viền đỏ (mẫu gốc)',
+  'From the original app sample: Microsoft Sans Serif 64, blue wipe, red 2 px outline, 45° shadow, rows at 128 / 1792.':
+    'Theo mẫu từ app gốc: Microsoft Sans Serif 64, chữ chạy xanh, viền đỏ 2 px, bóng 45°, hai hàng lệch 128 / 1792.',
+  'Corel safe area': 'Vùng an toàn Corel',
+  'Original colours, rows lifted above the lower fifth to leave room for the Corel title and logo.':
+    'Màu mặc định của app gốc, hai hàng nâng lên trên phần năm dưới để chừa chỗ cho tiêu đề và logo trong Corel.',
   Italic: 'Nghiêng',
   'italic text': 'chữ nghiêng',
   'Outline color': 'Màu viền',
@@ -347,6 +396,8 @@ const VI: Record<string, string> = {
   Close: 'Đóng',
   'One lyric line per row. Timing is generated automatically.':
     'Mỗi hàng một dòng lời. Thời gian được tạo tự động.',
+  'One lyric line per row. Lines stay off the timeline until you time them (Record, Line tap or a typed time). Check “Spread across the audio” to place them evenly right away.':
+    'Mỗi hàng một dòng lời. Các dòng chưa vào timeline cho tới khi được canh giờ (Record, Line tap hoặc gõ giờ). Tích “Dàn đều theo âm thanh” để rải đều các dòng ngay.',
   'Spread across the audio': 'Dàn đều theo âm thanh',
   'Append to existing lines': 'Nối vào các dòng đã có',
   Shortcuts: 'Phím tắt',
@@ -427,6 +478,18 @@ const VI: Record<string, string> = {
   'Line tap': 'Theo dòng',
   'Word tap': 'Theo âm tiết',
   'Tap (Enter)': 'Bắt nhịp (Enter)',
+  'Record sync': 'Đồng bộ bằng Record',
+  'Record sync from the selected line: press Space for each word; at the end of the line, hold Space and release when the line ends':
+    'Ghi đồng bộ từ dòng đã chọn: nhấn Space cho từng từ; cuối dòng thì giữ Space, hát hết câu mới nhả ra.',
+  'Choose a song': 'Chọn bản nhạc',
+  'Choose a song first: click the music note (or File → Import audio).':
+    'Hãy chọn bản nhạc trước: bấm nút nốt nhạc (hoặc Tệp → Nhập âm thanh).',
+  'Add or paste lyrics first.': 'Hãy thêm hoặc dán lời trước.',
+  'That line has no words to sync.': 'Dòng này không có chữ để đồng bộ.',
+  'Recording stopped.': 'Đã dừng ghi.',
+  'The song ended before the sync finished.': 'Bài hát đã hết trước khi đồng bộ xong.',
+  'Select the first line, press Record, then press Space for each word as you hear it; hold Space at the end of the line.':
+    'Chọn dòng đầu tiên, bấm Record, rồi nhấn Space cho từng từ khi nghe tới; cuối dòng thì giữ Space, hát hết câu mới nhả ra.',
   'Auto spread': 'Dàn đều',
   Syllables: 'Âm tiết',
   'Melody:': 'Giai điệu:',
@@ -502,9 +565,25 @@ const RULES: { test: RegExp; out: string }[] = [
   { test: /^Downloading the (.+) speech model…$/, out: 'Đang tải mô hình giọng nói $1…' },
   { test: /^(\d+) lines · (\d+) syllables$/, out: '$1 dòng · $2 âm tiết' },
   { test: /^matched (\d+)\/(\d+) words \((\d+)%\)$/, out: 'khớp $1/$2 từ ($3%)' },
-  {
-    test: /^AI synced (\d+) lines — check the timing and fine-tune if needed\.$/,
+    { test: /^AI synced (\d+) lines — check the timing and fine-tune if needed\.$/, 
     out: 'AI đã đồng bộ $1 dòng — hãy kiểm tra thời gian và chỉnh lại nếu cần.',
+  },
+  {
+    test: /^Line (\d+)\/(\d+) · Word (\d+)\/(\d+): press Space when you hear it\.$/,
+    out: 'Dòng $1/$2 · Từ $3/$4: nhấn Space khi nghe tới.',
+  },
+  {
+    test: /^Line (\d+)\/(\d+) · Last word \((\d+)\/(\d+)\): press and hold Space, release when the line ends\.$/,
+    out: 'Dòng $1/$2 · Từ cuối ($3/$4): giữ Space, hát hết câu mới nhả ra.',
+  },
+  {
+    test: /^Line (\d+)\/(\d+) · Hold Space until the line ends, then release\.$/,
+    out: 'Dòng $1/$2 · Giữ Space đến hết câu rồi nhả ra.',
+  },
+  { test: /^Recording stopped — (\d+) lines? timed\.$/, out: 'Đã dừng ghi — đã canh giờ $1 dòng.' },
+  {
+    test: /^Synced (\d+) lines? — check the timing and fine-tune if needed\.$/,
+    out: 'Đã đồng bộ $1 dòng — hãy kiểm tra thời gian và chỉnh lại nếu cần.',
   },
   { test: /^The speech engine exited with code (\d+)\.$/, out: 'Bộ nhận dạng giọng nói dừng với mã $1.' },
   { test: /^Row (\d+)$/, out: 'Hàng $1' },

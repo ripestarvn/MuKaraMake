@@ -5,6 +5,17 @@ import { clamp, formatTime } from '../lib/utils';
 import { channelInstrument } from '../lib/midi';
 import { tagImage, tagLabel } from '../lib/songInfo';
 
+/** Live status of Record sync (guide: Record, then Space for each word). */
+export interface RecordInfo {
+  line: number;
+  total: number;
+  /** Words already released in the current line. */
+  word: number;
+  words: number;
+  /** Space is held on the last word of the line. */
+  holding: boolean;
+}
+
 interface Props {
   project: Project;
   engine: AudioEngine;
@@ -15,6 +26,10 @@ interface Props {
   tapMode: 'off' | 'line' | 'word';
   onTapMode: (m: 'off' | 'line' | 'word') => void;
   onTap: () => void;
+  /** Record sync: a Record button + Space for each word, hold Space at line end. */
+  recording: boolean;
+  recordInfo: RecordInfo | null;
+  onToggleRecord: () => void;
   onAutoDistribute: () => void;
   onGenerateWords: () => void;
   /** Channel shown in the melody overlay when a MIDI / KAR file was imported. */
@@ -288,6 +303,7 @@ export const Timeline = memo(function Timeline(props: Props) {
       // Lyric blocks
       const now = p.engine.currentTime;
       p.project.lines.forEach((line, i) => {
+        if (line.untimed) return;
         const x1 = (line.start - sc) * pps;
         const x2 = (line.end - sc) * pps;
         if (x2 < -4 || x1 > w + 4) return;
@@ -478,7 +494,7 @@ export const Timeline = memo(function Timeline(props: Props) {
     const lines = propsRef.current.project.lines;
     for (let i = lines.length - 1; i >= 0; i--) {
       const line = lines[i];
-      if (rowOf(line) !== row) continue;
+      if (line.untimed || rowOf(line) !== row) continue;
       if (line.words.length < 2) continue;
       for (let wi = 0; wi < line.words.length; wi++) {
         const word = line.words[wi];
@@ -514,7 +530,7 @@ export const Timeline = memo(function Timeline(props: Props) {
     const lines = propsRef.current.project.lines;
     for (let i = lines.length - 1; i >= 0; i--) {
       const l = lines[i];
-      if (rowOf(l) !== row) continue;
+      if (l.untimed || rowOf(l) !== row) continue;
       const x1 = (l.start - sc) * pps;
       const x2 = (l.end - sc) * pps;
       if (x >= x1 && x <= x2) {
@@ -690,7 +706,15 @@ export const Timeline = memo(function Timeline(props: Props) {
         <span className="sep" />
         <span>Sync:</span>
         <button
+          className={props.recording ? 'on' : ''}
+          onClick={props.onToggleRecord}
+          title="Record sync from the selected line: press Space for each word; at the end of the line, hold Space and release when the line ends"
+        >
+          {props.recording ? '■ Stop' : '● Record'}
+        </button>
+        <button
           className={props.tapMode === 'line' ? 'on' : ''}
+          disabled={props.recording}
           onClick={() => props.onTapMode(props.tapMode === 'line' ? 'off' : 'line')}
           title="Press Enter to stamp the line start at the playhead"
         >
@@ -698,19 +722,24 @@ export const Timeline = memo(function Timeline(props: Props) {
         </button>
         <button
           className={props.tapMode === 'word' ? 'on' : ''}
+          disabled={props.recording}
           onClick={() => props.onTapMode(props.tapMode === 'word' ? 'off' : 'word')}
           title="Press Enter to stamp each syllable of the selected line"
         >
           Word tap
         </button>
-        <button onClick={props.onTap} disabled={props.tapMode === 'off'}>
+        <button onClick={props.onTap} disabled={props.recording || props.tapMode === 'off'}>
           Tap (Enter)
         </button>
         <span className="sep" />
-        <button onClick={props.onAutoDistribute} title="Spread all lines evenly over the audio">
+        <button onClick={props.onAutoDistribute} disabled={props.recording} title="Spread all lines evenly over the audio">
           Auto spread
         </button>
-        <button onClick={props.onGenerateWords} title="Give every syllable of the selected line its own timing">
+        <button
+          onClick={props.onGenerateWords}
+          disabled={props.recording}
+          title="Give every syllable of the selected line its own timing"
+        >
           Syllables
         </button>
         {project.midi && (
@@ -733,7 +762,15 @@ export const Timeline = memo(function Timeline(props: Props) {
             </select>
           </>
         )}
-        <span className="tl-hint">Drag blocks or structure parts to retime · edges to trim · wheel to zoom · double-click a syllable to edit</span>
+        <span className={`tl-hint${props.recording ? ' rec' : ''}`}>
+          {props.recording && props.recordInfo
+            ? props.recordInfo.holding
+              ? `Line ${props.recordInfo.line}/${props.recordInfo.total} · Hold Space until the line ends, then release.`
+              : props.recordInfo.word === props.recordInfo.words - 1
+                ? `Line ${props.recordInfo.line}/${props.recordInfo.total} · Last word (${props.recordInfo.words}/${props.recordInfo.words}): press and hold Space, release when the line ends.`
+                : `Line ${props.recordInfo.line}/${props.recordInfo.total} · Word ${props.recordInfo.word + 1}/${props.recordInfo.words}: press Space when you hear it.`
+            : 'Drag blocks or structure parts to retime · edges to trim · wheel to zoom · double-click a syllable to edit'}
+        </span>
       </div>
       <div className="tl-canvas-wrap" ref={wrapRef}>
         <canvas

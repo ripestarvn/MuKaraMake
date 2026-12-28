@@ -27,6 +27,8 @@ export interface Line {
   words: Word[];
   /** Two rows let overlapping vocals (a second singer, a harmony) show at once. */
   row?: LyricRow;
+  /** Plain lyrics with no timing yet: listed in the editor, not drawn on the timeline or in the preview. */
+  untimed?: boolean;
   /** Sayatoo's per-line "signal light" flag, kept so a .kas round trip is exact. */
   signalLight?: boolean;
 }
@@ -103,6 +105,19 @@ export interface Style {
   baseColor2: string;
   /** Fill of the already sung text. */
   highlightFill: FillMode;
+  /**
+   * How the sung part is marked: recolour the fill (default, Sayatoo's way) or
+   * recolour the outline while the fill stays white (Japanese karaoke look).
+   */
+  highlightMode?: 'fill' | 'outline';
+  /** Draw ruby (furigana) readings above kanji runs. */
+  furigana?: boolean;
+  /** Furigana size as a share of the main font size. */
+  furiganaScale?: number;
+  /** Sing along in romaji: the romaji line is the main row, the Japanese text sits small above it. */
+  showRomaji?: boolean;
+  /** Size of the small Japanese row above the romaji line, as a share of the main font size. */
+  romajiGuideScale?: number;
   /** Second colour of the karaoke gradient. */
   highlightColor2: string;
   /** Gradient direction in degrees, 0 = left to right. */
@@ -238,6 +253,23 @@ export interface SongInfo {
   parts: StructurePart[];
 }
 
+/**
+ * YouTube video a project's music or background video came from. The link is
+ * kept so the project can show the video thumbnail again (project card, music
+ * player, Discord Rich Presence) after it is reopened.
+ */
+export interface ProjectSource {
+  /** Link used for the download. */
+  url: string;
+  videoId: string;
+  title: string;
+  channel: string;
+  /** Video thumbnail link (i.ytimg.com/vi/<id>/hq720.jpg…). */
+  thumbnail: string;
+  /** When the download link was saved. */
+  savedAt?: number;
+}
+
 export interface Project {
   version: number;
   title: string;
@@ -253,6 +285,8 @@ export interface Project {
   cover?: string;
   /** Singer or YouTube channel shown next to the title on the project card. */
   artist?: string;
+  /** YouTube link and thumbnail of the downloaded media, when there is one. */
+  source?: ProjectSource;
 }
 
 export interface BackgroundMedia {
@@ -304,6 +338,11 @@ export const DEFAULT_STYLE: Style = {
   baseFill: 'solid',
   baseColor2: '#7fb2ff',
   highlightFill: 'solid',
+  highlightMode: 'fill',
+  furigana: false,
+  furiganaScale: 0.45,
+  showRomaji: false,
+  romajiGuideScale: 0.58,
   highlightColor2: '#8fd0ff',
   gradientAngle: 0,
   transition: 'fade',
