@@ -48,6 +48,7 @@ import { APP_VERSION, checkForUpdate, GITHUB_URL } from './lib/updates';
 import { presenceForProject, updatePresence } from './lib/presence';
 import { youtubeCoverUrl, type YtSource } from './lib/ytdlp';
 import { Welcome } from './components/Welcome';
+import { PlayerApp } from './components/player/PlayerApp';
 import { YouTubeDialog } from './components/YouTubeDialog';
 import { StemDialog } from './components/StemDialog';
 import { AutoSyncDialog } from './components/AutoSyncDialog';
@@ -241,6 +242,8 @@ export default function App() {
   const [draftReady, setDraftReady] = useState(false);
   /** Launch screen: quick actions plus every project saved on this computer. */
   const [welcome, setWelcome] = useState(true);
+  /** The app opens as the karaoke player; "Editor" switches to the project editor. */
+  const [playerOpen, setPlayerOpen] = useState(true);
   /** Phone layout: one panel at a time, picked from the bottom tabs. */
   const [pane, setPane] = useState<'lyrics' | 'preview' | 'style' | 'timeline'>('preview');
   const [library, setLibrary] = useState<LibraryMeta[]>([]);
@@ -1734,6 +1737,7 @@ export default function App() {
       {
         title: 'File',
         items: [
+          { label: 'Karaoke player', onClick: () => setPlayerOpen(true) },
           { label: 'Welcome / My projects', onClick: () => { refreshLibrary(); setWelcome(true); } },
           { sep: true },
           { label: 'New project', hint: 'Ctrl+N', onClick: newProject },
@@ -1913,6 +1917,11 @@ export default function App() {
     setVolume(v);
     engine.setVolume(v);
   };
+
+  // The player is the first screen of the app; the editor stays one click away.
+  if (playerOpen) {
+    return <PlayerApp onOpenEditor={() => setPlayerOpen(false)} />;
+  }
 
   return (
     <div className={`app${welcome ? ' is-welcome' : ''}`} data-pane={pane}>

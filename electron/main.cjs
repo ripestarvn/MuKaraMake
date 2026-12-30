@@ -1,7 +1,16 @@
 // Electron shell: runs the same UI as the browser build, fully offline.
-const { app, BrowserWindow, Menu, dialog, ipcMain, session, shell } = require('electron');
+const { app, BrowserWindow, Menu, dialog, ipcMain, session, shell, protocol } = require('electron');
 const { spawn } = require('child_process');
 const { createDiscordPresence } = require('./discordRpc.cjs');
+const { MEDIA_SCHEME, registerPlayer } = require('./player.cjs');
+
+// karaoke-media:// serves song files (audio, cover, lyrics) from the player library.
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: MEDIA_SCHEME,
+    privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, bypassCSP: true },
+  },
+]);
 const fs = require('fs');
 const http = require('http');
 const https = require('https');
@@ -2040,6 +2049,26 @@ function createWindow() {
 
 app.whenReady().then(() => {
   discordPresence = createDiscordPresence();
+  // Karaoke player backend: Documents\MuKaraMake Player library, media protocol,
+  // and the LAN server for the phone remote and phone microphone.
+  registerPlayer({
+    app,
+    ipcMain,
+    dialog,
+    shell,
+    protocol,
+    window: () => BrowserWindow.getAllWindows()[0] || null,
+    sendToRenderer: (channel, payload) => {
+      for (const win of BrowserWindow.getAllWindows()) {
+        if (!win.isDestroyed()) win.webContents.send(channel, payload);
+      }
+    },
+    ytdlp: { detect: detectYtdlp, ffmpeg: ffmpegLocation, run: runYtdlp, error: ytdlpError },
+  });
+  // The PC microphone in the player asks for microphone permission.
+  session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => {
+    callback(permission === 'media');
+  });
   // YouTube's embedded player refuses file:// pages with player error 153
   // because they send no HTTP Referer, and rejects a stamped Referer that does
   // not match the page origin (error 152). Only fill in a missing one; the

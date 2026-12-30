@@ -252,6 +252,31 @@ lối tắt bằng `powershell -File scripts/make-shortcut.ps1`.
 npm run dist:win
 ```
 
+### Trình phát Karaoke (mở app là vào trình phát, bản PC)
+
+Mở app lên là màn hình **Connect to your device** với mã 5 ký tự. Bấm **Continue to songs →** (hoặc Enter)
+để vào thư viện bài hát; nút **Editor** đưa về trình soạn thảo (trong editor, `File → Karaoke player` mở lại).
+
+- **Thư viện bài hát**: thư mục `Tài liệu\MuKaraMake Player` (mỗi bài là một thư mục, có `Infosong.txt`,
+audio, lời `.lrc/.srt/.krc/.ttml`, ảnh bìa, ảnh/video nền). App tự cấp **ID 6 số** (000001, 000002…) cho
+bài mới và ghi lại vào `Infosong.txt` + `index.json`. Thêm bài bằng **+ Add song** (từ thư mục hoặc từ các
+tệp bài hát) hoặc tab **Search on YouTube** (cần yt-dlp; tải audio + ảnh bìa, tự tìm lời đồng bộ nếu có).
+Lưới bài hát giống Karaoke Platinum: ảnh bìa, ID góc trái, biểu tượng audio/MIDI, nhãn 18+, tên bài, ca sĩ.
+Di chuột lên bìa để **+ Queue**, **Edit** (sửa tên/ca sĩ) hoặc **Remove** (chuyển vào Thùng rác).
+- **Nhập ID bài**: gõ 6 chữ số rồi Enter để phát; ESC quay lại.
+- **Màn hình hát**: lời 2 dòng (dòng đang hát chuyển màu xanh, dòng kế tiếp hiện mờ), ảnh/video nền,
+`NEXT SONG: 000005 | 000004` ở góc trên bên trái, hàng điều khiển dưới cùng (Play/Pause, tua, âm lượng,
+chọn Full/Instrumental/Vocals, micro, Queue, toàn màn hình). Hết bài sẽ tự chạy bài kế tiếp trong hàng chờ.
+Phím: `Space` phát/tạm dừng, `Esc` về thư viện, `Shift` + `←/→` tua 5 giây.
+- **Điện thoại**: PC mở một máy chủ nhỏ HTTPS trong mạng LAN (cổng 8443, tự tăng nếu trùng). Trên điện thoại
+cùng Wi-Fi, mở địa chỉ hiện trên màn hình Connect (ví dụ `https://192.168.1.20:8443`) rồi nhập mã 5 ký tự.
+Lần đầu trình duyệt báo chứng chỉ tự ký — chọn **Advanced → Proceed**. Điện thoại thành remote: xem bài đang
+phát, play/pause, tua, âm lượng, đổi track, chọn bài/phát ngay, thêm vào hàng chờ (Up next), và bật
+**Use this phone as microphone** (thu giọng điện thoại, truyền qua LAN về PC; PC chọn `Mic: off / PC / phone`
+và chỉnh âm lượng micro trên thanh điều khiển — nên dùng tai nghe cho PC để tránh hồi âm).
+Nếu điện thoại không mở được địa chỉ, hãy cho phép ứng dụng trong Windows Firewall (mạng riêng) và kiểm tra
+điện thoại có cùng mạng Wi-Fi không.
+
 ### Discord Rich Presence (bản PC và bản web)
 
 - Khi Discord đang mở, hồ sơ Discord hiện **MuKaraMake** cùng bài đang làm: tên bài, ca sĩ và thời gian
@@ -686,6 +711,31 @@ Electron opens a window with the full desktop bridge (Rich Presence, yt-dlp, ffm
 ```bash
 npm run dist:win
 ```
+
+### Karaoke Player (the app opens in the player; PC only)
+
+The app starts on the **Connect to your device** screen with a 5-character code. Press **Continue to songs →**
+(or Enter) for the song library; **Editor** goes back to the project editor (`File → Karaoke player` reopens it).
+
+- **Song library**: the `Documents\MuKaraMake Player` folder (one folder per song with `Infosong.txt`, audio,
+lyrics `.lrc/.srt/.krc/.ttml`, cover, background image/video). The app gives every new song a 6-digit **ID**
+(000001, 000002…) and stores it in `Infosong.txt` and `index.json`. Add songs with **+ Add song** (a folder
+or song files) or the **Search on YouTube** tab (needs yt-dlp; downloads audio + cover and tries to fetch
+synced lyrics). The card grid follows the Karaoke Platinum look: cover art, ID badge, audio/MIDI icons, 18+
+badge, title, artist. Hover a cover for **+ Queue**, **Edit** (title/artist) and **Remove** (Recycle Bin).
+- **Song ID input**: type 6 digits then Enter to play; Esc goes back.
+- **Karaoke view**: two lyric rows (current line sweeps green, next line dimmed), background image/video,
+`NEXT SONG: 000005 | 000004` at the top-left and a control bar at the bottom (play/pause, seek, volume,
+Full/Instrumental/Vocals track, microphone, queue, full screen). A finished song plays the next one in the
+queue. Keys: `Space` play/pause, `Esc` back to the library, `Shift` + `←/→` seek 5 s.
+- **Phone remote**: the PC runs a small HTTPS server on the local network (port 8443, next free port if busy).
+On the phone (same Wi-Fi) open the address shown on the Connect screen (e.g. `https://192.168.1.20:8443`)
+and enter the 5-character code. The first visit shows a self-signed certificate warning — choose
+**Advanced → Proceed**. The phone becomes a remote: now playing, play/pause, seek, volume, track, pick a
+song and play, add to the Up next queue, and **Use this phone as microphone** (streams the phone mic over
+the LAN to the PC; on the PC pick `Mic: off / PC / phone` and set the mic volume on the control bar — use
+headphones on the PC to avoid feedback). If the phone cannot open the address, allow the app in Windows
+Firewall (private network) and check that both devices share the Wi-Fi.
 
 ### Discord Rich Presence (PC build and web build)
 
