@@ -1,6 +1,42 @@
 // Bridge between the renderer and the ffmpeg process that lives in the main process.
 const { contextBridge, ipcRenderer } = require('electron');
 
+// Karaoke player (PC): song library, media files, LAN phone remote and phone mic.
+const playerEvent = (channel, callback) => {
+  const handler = (_event, payload) => callback(payload);
+  ipcRenderer.on(channel, handler);
+  return () => ipcRenderer.removeListener(channel, handler);
+};
+contextBridge.exposeInMainWorld('karaokePlayer', {
+  library: () => ipcRenderer.invoke('player:library'),
+  rescan: () => ipcRenderer.invoke('player:rescan'),
+  addFolder: () => ipcRenderer.invoke('player:add-folder'),
+  addFiles: () => ipcRenderer.invoke('player:add-files'),
+  updateInfo: (folder, patch) => ipcRenderer.invoke('player:update-info', folder, patch),
+  remove: (folder) => ipcRenderer.invoke('player:remove', folder),
+  reveal: (folder) => ipcRenderer.invoke('player:reveal', folder),
+  readLyrics: (folder) => ipcRenderer.invoke('player:read-lyrics', folder),
+  saveLyrics: (folder, text, format) => ipcRenderer.invoke('player:save-lyrics', folder, text, format),
+  ytAdd: (entry) => ipcRenderer.invoke('player:yt-add', entry),
+  setMidi: (folder, settings) => ipcRenderer.invoke('player:set-midi', folder, settings),
+  addMidi: (folder) => ipcRenderer.invoke('player:add-midi', folder),
+  gameModels: () => ipcRenderer.invoke('player:game-models'),
+  gameInstall: (id) => ipcRenderer.invoke('player:game-install', id),
+  gameRemove: (id) => ipcRenderer.invoke('player:game-remove', id),
+  gameUse: (id) => ipcRenderer.invoke('player:game-use', id),
+  gameTranscribe: (folder, opts) => ipcRenderer.invoke('player:game-transcribe', folder, opts),
+  server: () => ipcRenderer.invoke('player:server'),
+  newCode: () => ipcRenderer.invoke('player:new-code'),
+  setState: (state) => ipcRenderer.send('player:set-state', state),
+  onPhones: (callback) => playerEvent('player:phones', callback),
+  onLibraryChanged: (callback) => playerEvent('player:library-changed', callback),
+  onServer: (callback) => playerEvent('player:server', callback),
+  onCmd: (callback) => playerEvent('player:cmd', callback),
+  onMicAudio: (callback) => playerEvent('player:mic-audio', callback),
+  onMicState: (callback) => playerEvent('player:mic-state', callback),
+  onGameProgress: (callback) => playerEvent('game:progress', callback),
+});
+
 contextBridge.exposeInMainWorld('karaokeRender', {
   probe: () => ipcRenderer.invoke('render:probe'),
   start: (options) => ipcRenderer.invoke('render:start', options),

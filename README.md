@@ -252,6 +252,67 @@ lối tắt bằng `powershell -File scripts/make-shortcut.ps1`.
 npm run dist:win
 ```
 
+### Trình phát Karaoke (mở app là vào trình phát, bản PC)
+
+Mở app lên là màn hình **Connect to your device** với mã 5 ký tự. Bấm **Continue to songs →** (hoặc Enter)
+để vào thư viện bài hát; nút **Editor** đưa về trình soạn thảo (trong editor, `File → Karaoke player` mở lại).
+
+- **Thư viện bài hát**: thư mục `Tài liệu\MuKaraMake Player` (mỗi bài là một thư mục, có `Infosong.txt`,
+audio, lời `.lrc/.srt/.krc/.ttml`, ảnh bìa, ảnh/video nền). App tự cấp **ID 6 số** (000001, 000002…) cho
+bài mới và ghi lại vào `Infosong.txt` + `index.json`. Thêm bài bằng **+ Add song** (từ thư mục hoặc từ các
+tệp bài hát) hoặc tab **Search on YouTube** (cần yt-dlp; tải audio + ảnh bìa, tự tìm lời đồng bộ nếu có).
+Lưới bài hát giống Karaoke Platinum: ảnh bìa, ID góc trái, biểu tượng audio/MIDI, nhãn 18+, tên bài, ca sĩ.
+Di chuột lên bìa để **+ Queue**, **Edit** (sửa tên/ca sĩ) hoặc **Remove** (chuyển vào Thùng rác).
+- **Nhập ID bài**: gõ 6 chữ số rồi Enter để phát; ESC quay lại.
+- **Màn hình hát**: lời 2 dòng (dòng đang hát chuyển màu xanh, dòng kế tiếp hiện mờ), ảnh/video nền,
+`NEXT SONG: 000005 | 000004` ở góc trên bên trái, hàng điều khiển dưới cùng (Play/Pause, tua, âm lượng,
+chọn Full/Instrumental/Vocals, micro, Queue, toàn màn hình). Hết bài sẽ tự chạy bài kế tiếp trong hàng chờ.
+Phím: `Space` phát/tạm dừng, `Esc` về thư viện, `Shift` + `←/→` tua 5 giây.
+- **Điện thoại**: PC mở một máy chủ nhỏ HTTPS trong mạng LAN (cổng 8443, tự tăng nếu trùng). Trên điện thoại
+cùng Wi-Fi, mở địa chỉ hiện trên màn hình Connect (ví dụ `https://192.168.1.20:8443`) rồi nhập mã 5 ký tự.
+Lần đầu trình duyệt báo chứng chỉ tự ký — chọn **Advanced → Proceed**. Điện thoại thành remote: xem bài đang
+phát, play/pause, tua, âm lượng, đổi track, chọn bài/phát ngay, thêm vào hàng chờ (Up next), và bật
+**Use this phone as microphone** (thu giọng điện thoại, truyền qua LAN về PC; PC chọn `Mic: off / PC / phone`
+và chỉnh âm lượng micro trên thanh điều khiển — nên dùng tai nghe cho PC để tránh hồi âm).
+Nếu điện thoại không mở được địa chỉ, hãy cho phép ứng dụng trong Windows Firewall (mạng riêng) và kiểm tra
+điện thoại có cùng mạng Wi-Fi không.
+- **App điện thoại riêng — MuKaraMake Remote (`phone/`)**: app Android riêng (appId
+`com.karaokestudio.remote`), không dùng chung project Android với bản studio (`android/` và
+`capacitor.config.json` ở thư mục gốc giữ nguyên). Màn hình Connect trên PC hiện tên máy dạng `PC-XXXXXX`
+(lưu cố định trong dữ liệu app) và mã 5 **chữ số**; app điện thoại có tên riêng dạng `MOBILE-XXXXXX`.
+Hai máy thấy tên của nhau sau khi ghép. Hai kiểu kết nối:
+  - **Wi-Fi**: điện thoại và PC dùng chung một mạng Wi-Fi. App tự dò PC trong mạng (UDP cổng 47832) và
+  hiện trong **Existing equipment** (cũng nhập tay được địa chỉ IP của PC, cổng mặc định 8080). PC mở thêm
+  máy chủ HTTP + WebSocket cổng 8080 (tự tăng nếu trùng) cho app, không cần chứng chỉ.
+  - **Bluetooth**: trên PC, app tự biên dịch một trợ lý nhỏ (C# dùng .NET Framework có sẵn của Windows) mở
+  dịch vụ RFCOMM và đăng ký SDP; không cần cài thêm gì. Trên điện thoại, chọn tab **Bluetooth**, bấm **Find
+  Bluetooth devices**, chọn PC (tên máy Windows). Lần đầu hai máy hỏi ghép cặp (ghép trên PC trong Windows
+  Settings nếu cần); sau khi ghép, Bluetooth truyền được cả điều khiển, chọn bài và micro như Wi-Fi (PC phải
+  có Bluetooth và đang bật).
+  - Màn hình điện thoại theo mẫu: **Existing equipment** (chọn Wi-Fi/Bluetooth) → **Enter connection code**
+  (bàn phím số) → tab **Search on YouTube** (tìm bằng yt-dlp trên PC, chạm bài để tải về PC và phát ngay) /
+  **device directory** (nhập ID 6 số bằng bàn phím) → **Playlist** (đang phát, hàng chờ, play/pause, tua,
+  âm lượng) → **connect microphone** (thu giọng điện thoại, vẫn chạy khi quay lại nhập mã bài).
+  Build APK: `cd phone && npm install && npm run apk` (hoặc `npm run phone:apk` ở thư mục gốc); cần JDK 21 và
+  Android SDK. APK ở `phone/android/app/build/outputs/apk/debug/app-debug.apk`.
+- **Tính điểm & MIDI**: bấm **MIDI & score** trên thanh điều khiển khi đang hát. App đọc file MIDI của bài
+(`.mid`/`.kar`; thêm bằng nút **Add MIDI file…** hoặc để file MIDI trong thư mục bài), hiện các kênh MIDI để
+chọn kênh làm giai điệu chuẩn, và chọn lời lấy từ file MIDI (nếu MIDI có lời karaoke) hay từ file lời của bài.
+  - **Tạo MIDI từ vocal bằng GAME**: trong bảng đó chọn model GAME **Small** (46 MB), **Medium** (180 MB) hoặc
+  **Large** (362 MB) để cài (tải từ trang release `openvpi/GAME`, lưu vào thư mục dữ liệu app; có thể đổi model
+  đang dùng hoặc xoá), rồi bấm **Create MIDI from vocals**: app chuyển file **Vocals** của bài thành `Midi.mid`
+  (ghi vào `Infosong.txt` mục `Midi:`). Lần chạy đầu cần tải model về máy; sau đó chạy hoàn toàn trên máy này.
+  - **Cách tính điểm**: khi hát, app so cao độ giọng (từ micro PC hoặc micro điện thoại) với cao độ nốt chuẩn
+  của kênh MIDI đã chọn, tự dịch quãng tám cho vừa giọng người hát. Nốt đúng (lệch ≤ 0.85 cung) tính 1 điểm,
+  gần đúng (≤ 1.75 cung) tính nửa điểm; điểm là tổng có trọng số theo độ dài nốt, thang 0–100. Trong lúc hát
+  có thước cao độ cuộn, điểm trực tiếp và combo; hết bài hiện bảng điểm (hạng S/A/B/C/D/E, sao, số nốt
+  đúng/gần/sai) và lưu điểm cao nhất theo từng bài (tự chuyển bài kế tiếp sau 10 giây nếu có hàng chờ).
+  Cần bật micro (`Mic: PC` hoặc `Mic: phone`) mới tính điểm. Bài chưa có MIDI thì chưa tính điểm.
+  - **Đo độ trễ mic**: khi đang bật mic, bấm nút `Delay` trên thanh phát rồi bấm **Start test**. Hát theo dãy nốt
+  **Do Re Mi Fa Sol La Si Do** khi từng ô sáng lên. App so lúc nốt hiện trên màn hình với lúc tiếng hát đến PC,
+  rồi hiện độ trễ trung bình (ví dụ `0.50 s`). Khi tính điểm, app trừ độ trễ này vào thời gian bài hát, nên
+  tiếng hát từ mic điện thoại đến muộn vẫn khớp đúng nốt. Độ trễ được lưu trên máy; bấm **Reset to 0** để xoá.
+
 ### Discord Rich Presence (bản PC và bản web)
 
 - Khi Discord đang mở, hồ sơ Discord hiện **MuKaraMake** cùng bài đang làm: tên bài, ca sĩ và thời gian
@@ -686,6 +747,72 @@ Electron opens a window with the full desktop bridge (Rich Presence, yt-dlp, ffm
 ```bash
 npm run dist:win
 ```
+
+### Karaoke Player (the app opens in the player; PC only)
+
+The app starts on the **Connect to your device** screen with a 5-character code. Press **Continue to songs →**
+(or Enter) for the song library; **Editor** goes back to the project editor (`File → Karaoke player` reopens it).
+
+- **Song library**: the `Documents\MuKaraMake Player` folder (one folder per song with `Infosong.txt`, audio,
+lyrics `.lrc/.srt/.krc/.ttml`, cover, background image/video). The app gives every new song a 6-digit **ID**
+(000001, 000002…) and stores it in `Infosong.txt` and `index.json`. Add songs with **+ Add song** (a folder
+or song files) or the **Search on YouTube** tab (needs yt-dlp; downloads audio + cover and tries to fetch
+synced lyrics). The card grid follows the Karaoke Platinum look: cover art, ID badge, audio/MIDI icons, 18+
+badge, title, artist. Hover a cover for **+ Queue**, **Edit** (title/artist) and **Remove** (Recycle Bin).
+- **Song ID input**: type 6 digits then Enter to play; Esc goes back.
+- **Karaoke view**: two lyric rows (current line sweeps green, next line dimmed), background image/video,
+`NEXT SONG: 000005 | 000004` at the top-left and a control bar at the bottom (play/pause, seek, volume,
+Full/Instrumental/Vocals track, microphone, queue, full screen). A finished song plays the next one in the
+queue. Keys: `Space` play/pause, `Esc` back to the library, `Shift` + `←/→` seek 5 s.
+- **Phone remote**: the PC runs a small HTTPS server on the local network (port 8443, next free port if busy).
+On the phone (same Wi-Fi) open the address shown on the Connect screen (e.g. `https://192.168.1.20:8443`)
+and enter the 5-character code. The first visit shows a self-signed certificate warning — choose
+**Advanced → Proceed**. The phone becomes a remote: now playing, play/pause, seek, volume, track, pick a
+song and play, add to the Up next queue, and **Use this phone as microphone** (streams the phone mic over
+the LAN to the PC; on the PC pick `Mic: off / PC / phone` and set the mic volume on the control bar — use
+headphones on the PC to avoid feedback). If the phone cannot open the address, allow the app in Windows
+Firewall (private network) and check that both devices share the Wi-Fi.
+- **MuKaraMake Remote phone app (`phone/`)**: a separate Android app (appId `com.karaokestudio.remote`);
+the studio Android project (`android/` and the root `capacitor.config.json`) is not changed. The PC Connect
+screen shows its own name `PC-XXXXXX` (saved in the app data folder) and a 5-**digit** code; the phone has
+its own name `MOBILE-XXXXXX`. Both devices show each other's name after pairing. Two connection types:
+  - **Wi-Fi**: both devices use the same Wi-Fi network. The app finds the PC on the network (UDP port
+  47832) and lists it under **Existing equipment** (a typed PC address also works; default port 8080). The
+  PC adds a plain HTTP + WebSocket server on port 8080 (next free port if busy) for the app, with no
+  certificate warning.
+  - **Bluetooth**: the PC compiles a small helper (C# on the built-in .NET Framework) that opens an RFCOMM
+  service with an SDP record; nothing extra to install. On the phone open the **Bluetooth** tab, press
+  **Find Bluetooth devices** and pick the PC (its Windows name). The first connection asks to pair both
+devices; after pairing, Bluetooth carries control, song picking and the microphone like Wi-Fi (the PC needs
+a working Bluetooth radio that is on).
+  - Screens follow the phone layout: **Existing equipment** (Wi-Fi/Bluetooth) → **Enter connection code**
+  (number pad) → **Search on YouTube** (searches with yt-dlp on the PC; tap a result to download it into the
+  PC library and play it) / **device directory** (enter a 6-digit song ID) → **Playlist** (now playing, up
+  next, play/pause, restart, volume) → **connect microphone** (phone mic; it keeps running when you go back
+  to the song ID pad).
+  Build the APK: `cd phone && npm install && npm run apk` (or `npm run phone:apk` from the repo root); it
+  needs JDK 21 and the Android SDK. The APK is at `phone/android/app/build/outputs/apk/debug/app-debug.apk`.
+- **Scoring & MIDI**: press **MIDI & score** on the control bar while a song plays. The app reads the song's
+MIDI file (`.mid`/`.kar`; add one with **Add MIDI file…** or put a MIDI file in the song folder), lists the
+MIDI channels so you can pick the guide melody, and lets you choose the lyrics from the MIDI file (when it
+has karaoke lyrics) or from the song's lyric file.
+  - **Make MIDI from the vocals with GAME**: in that panel install a GAME model — **Small** (46 MB),
+  **Medium** (180 MB) or **Large** (362 MB) — from the `openvpi/GAME` release page; models are saved in the
+  app data folder, and you can switch or remove them. Press **Create MIDI from vocals**: the app turns the
+  song's **Vocals** file into `Midi.mid` (stored as `Midi:` in `Infosong.txt`). Downloading a model needs the
+  internet once; transcription then runs on this computer.
+  - **How scoring works**: the app compares the singer's pitch (PC or phone microphone) with the guide note
+  pitch on the chosen MIDI channel, with automatic octave matching for any voice. A note that is accurate
+  (within 0.85 semitone) scores full credit; a close note (within 1.75 semitones) scores half. The score is
+  duration-weighted from 0 to 100. While singing you see a rolling pitch lane, live score and combo; at the
+  end a result card shows the grade (S/A/B/C/D/E), stars and good/close/missed notes, and saves the best
+  score per song (the queue plays next after 10 seconds). Turn on a microphone (`Mic: PC` or `Mic: phone`)
+  to score. Songs without a MIDI guide do not score yet.
+  - **Microphone delay test**: with a microphone on, press `Delay` on the player bar and then **Start test**. Sing
+  the notes **Do Re Mi Fa Sol La Si Do** as each tile lights up. The app compares when the note shows with when
+  the matching pitch arrives from the mic, and shows the average delay (for example `0.50 s`). Scoring subtracts
+  this delay from the song time, so late voice data from a phone microphone still lines up with the right note.
+  The delay is saved on this computer; press **Reset to 0** to clear it.
 
 ### Discord Rich Presence (PC build and web build)
 
