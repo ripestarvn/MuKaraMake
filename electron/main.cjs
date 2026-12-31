@@ -3,6 +3,7 @@ const { app, BrowserWindow, Menu, dialog, ipcMain, session, shell, protocol } = 
 const { spawn } = require('child_process');
 const { createDiscordPresence } = require('./discordRpc.cjs');
 const { MEDIA_SCHEME, registerPlayer } = require('./player.cjs');
+const { registerGame } = require('./game.cjs');
 
 // karaoke-media:// serves song files (audio, cover, lyrics) from the player library.
 protocol.registerSchemesAsPrivileged([
@@ -2049,6 +2050,16 @@ function createWindow() {
 
 app.whenReady().then(() => {
   discordPresence = createDiscordPresence();
+  // GAME singing-voice model runner: install models and turn vocals into MIDI.
+  const game = registerGame({
+    userData: app.getPath('userData'),
+    ffmpegPath,
+    sendToRenderer: (channel, payload) => {
+      for (const win of BrowserWindow.getAllWindows()) {
+        if (!win.isDestroyed()) win.webContents.send(channel, payload);
+      }
+    },
+  });
   // Karaoke player backend: Documents\MuKaraMake Player library, media protocol,
   // and the LAN server for the phone remote and phone microphone.
   registerPlayer({
@@ -2057,6 +2068,7 @@ app.whenReady().then(() => {
     dialog,
     shell,
     protocol,
+    game,
     window: () => BrowserWindow.getAllWindows()[0] || null,
     sendToRenderer: (channel, payload) => {
       for (const win of BrowserWindow.getAllWindows()) {

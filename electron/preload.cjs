@@ -18,14 +18,23 @@ contextBridge.exposeInMainWorld('karaokePlayer', {
   readLyrics: (folder) => ipcRenderer.invoke('player:read-lyrics', folder),
   saveLyrics: (folder, text, format) => ipcRenderer.invoke('player:save-lyrics', folder, text, format),
   ytAdd: (entry) => ipcRenderer.invoke('player:yt-add', entry),
+  setMidi: (folder, settings) => ipcRenderer.invoke('player:set-midi', folder, settings),
+  addMidi: (folder) => ipcRenderer.invoke('player:add-midi', folder),
+  gameModels: () => ipcRenderer.invoke('player:game-models'),
+  gameInstall: (id) => ipcRenderer.invoke('player:game-install', id),
+  gameRemove: (id) => ipcRenderer.invoke('player:game-remove', id),
+  gameUse: (id) => ipcRenderer.invoke('player:game-use', id),
+  gameTranscribe: (folder, opts) => ipcRenderer.invoke('player:game-transcribe', folder, opts),
   server: () => ipcRenderer.invoke('player:server'),
   newCode: () => ipcRenderer.invoke('player:new-code'),
   setState: (state) => ipcRenderer.send('player:set-state', state),
   onPhones: (callback) => playerEvent('player:phones', callback),
+  onLibraryChanged: (callback) => playerEvent('player:library-changed', callback),
   onServer: (callback) => playerEvent('player:server', callback),
   onCmd: (callback) => playerEvent('player:cmd', callback),
   onMicAudio: (callback) => playerEvent('player:mic-audio', callback),
   onMicState: (callback) => playerEvent('player:mic-state', callback),
+  onGameProgress: (callback) => playerEvent('game:progress', callback),
 });
 
 contextBridge.exposeInMainWorld('karaokeRender', {

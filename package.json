@@ -17,7 +17,9 @@
     "dist:win": "npm run build && electron-builder --win portable --x64",
     "electron:dev": "node scripts/dev.mjs",
     "android:sync": "npm run build && cap sync android",
-    "android:apk": "npm run build && cap sync android && cd android && gradlew assembleDebug"
+    "android:apk": "npm run build && cap sync android && cd android && gradlew assembleDebug",
+    "phone:sync": "cd phone && npm install && npm run sync",
+    "phone:apk": "cd phone && npm install && npm run apk"
   },
   "dependencies": {
     "@capacitor/android": "^9.1.1",

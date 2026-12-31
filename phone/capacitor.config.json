@@ -1,0 +1,12 @@
+{
+  "appId": "com.karaokestudio.remote",
+  "appName": "MuKaraMake Remote",
+  "webDir": "dist",
+  "server": {
+    "cleartext": true
+  },
+  "android": {
+    "allowMixedContent": true,
+    "backgroundColor": "#0f0f12"
+  }
+}

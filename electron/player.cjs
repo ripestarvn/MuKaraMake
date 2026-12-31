@@ -8,15 +8,20 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const https = require('https');
+const http = require('http');
+const dgram = require('dgram');
 const crypto = require('crypto');
 const { EventEmitter } = require('events');
+const btBridge = require('./player-bt.cjs');
 
 const MEDIA_SCHEME = 'karaoke-media';
 const AUDIO_EXT = new Set(['.mp3', '.wav', '.flac', '.m4a', '.ogg', '.opus']);
 const IMAGE_EXT = new Set(['.png', '.jpg', '.jpeg', '.webp', '.bmp', '.gif']);
 const VIDEO_EXT = new Set(['.mp4', '.webm', '.mkv', '.mov']);
 const LYRIC_EXT = new Set(['.lrc', '.srt', '.krc', '.ttml', '.txt', '.xml']);
-const CODE_CHARS = '0123456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+const MIDI_EXT = new Set(['.mid', '.kar', '.midi']);
+const DEVICE_CHARS = '0123456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+const DISCOVERY_PORT = 47832;
 
 /* ------------------------------------------------------------ small helpers */
 
@@ -44,11 +49,19 @@ function isFile(p) {
   }
 }
 
+/** 5 digits: the phone app has a numeric keypad for the pairing code. */
 function newCode() {
   let out = '';
   const bytes = crypto.randomBytes(5);
-  for (let i = 0; i < 5; i++) out += CODE_CHARS[bytes[i] % CODE_CHARS.length];
+  for (let i = 0; i < 5; i++) out += String(bytes[i] % 10);
   return out;
+}
+
+function randomDeviceCode(prefix, count) {
+  let out = '';
+  const bytes = crypto.randomBytes(count);
+  for (let i = 0; i < count; i++) out += DEVICE_CHARS[bytes[i] % DEVICE_CHARS.length];
+  return `${prefix}-${out}`;
 }
 
 function lanAddresses() {
@@ -221,6 +234,25 @@ function parseInfoText(text) {
   return info;
 }
 
+/**
+ * parseInfoText keeps the labels as keys ("main language", "fps video"…),
+ * while buildInfoText reads short names. Copy the value across so saving a
+ * song never wipes fields the user set earlier.
+ */
+function aliasInfo(info) {
+  const out = { ...info };
+  const move = (from, to) => {
+    if (info[from] != null && out[to] == null) out[to] = info[from];
+  };
+  move('main language', 'language');
+  move('background image', 'bgimage');
+  move('background video', 'bgvideo');
+  move('fps video', 'fps');
+  move('midi channel', 'midichannel');
+  move('lyrics source', 'lyricssource');
+  return out;
+}
+
 function buildInfoText(fields, id) {
   const f = (key) => (fields[key] || '').trim();
   const none = (key) => f(key) || 'N/A';
@@ -241,6 +273,9 @@ function buildInfoText(fields, id) {
     `Fps video: ${f('fps') || 'N/A'}`,
     `CoverArt: ${none('coverart')}`,
     `Lyrics: ${none('lyrics')}`,
+    `Midi: ${f('midi') || 'N/A'}`,
+    `Midi channel: ${f('midichannel') || 'N/A'}`,
+    `Lyrics source: ${f('lyricssource') || 'N/A'}`,
     '',
     `Id song: ${pad6(id)}`,
     '',
@@ -369,6 +404,10 @@ function registerPlayer(ctx) {
       pick((n) => /\.(lrc|srt|krc|ttml)$/i.test(n)) ||
       pick((n) => extOf(n) === '.txt' && n.toLowerCase() !== 'infosong.txt') ||
       '';
+    const midi =
+      pick((n) => /^(midi|guide|melody)/i.test(n) && MIDI_EXT.has(extOf(n))) ||
+      pick((n) => MIDI_EXT.has(extOf(n))) ||
+      '';
     return {
       title: '',
       artist: '',
@@ -379,6 +418,7 @@ function registerPlayer(ctx) {
       bgimage: bgImage,
       bgvideo: bgVideo,
       lyrics,
+      midi,
     };
   }
 
@@ -394,6 +434,11 @@ function registerPlayer(ctx) {
     const bgimage = (info.bgimage && info.bgimage !== 'N/A' && file('bgimage')) || guess.bgimage;
     const bgvideo = (info.bgvideo && info.bgvideo !== 'N/A' && file('bgvideo')) || guess.bgvideo;
     const lyrics = file('lyrics') || guess.lyrics;
+    const midi = (info.midi && info.midi !== 'N/A' && file('midi')) || guess.midi;
+    const channelText = String(info['midi channel'] || '').trim();
+    const midiChannel = /^\d{1,2}$/.test(channelText) ? Number(channelText) : -1;
+    const lyricSourceRaw = String(info['lyrics source'] || info.lyricssource || '').trim();
+    const lyricsSource = /^midi$/i.test(lyricSourceRaw) ? 'midi' : /^file$/i.test(lyricSourceRaw) ? 'file' : '';
     const id = pad6(Number(info.idnum) || 0);
     const title = (info.title || '').trim() || folder.replace(/^\d{6}[-_\s]*/, '') || 'Untitled';
     const artist = (info.artist || '').trim().replace(/^N\/A$/i, '');
@@ -414,8 +459,11 @@ function registerPlayer(ctx) {
       instrumental: instrumental ? { name: instrumental, url: mediaUrl(folder, instrumental) } : null,
       vocals: vocals ? { name: vocals, url: mediaUrl(folder, vocals) } : null,
       lyrics: lyrics ? { name: lyrics, url: mediaUrl(folder, lyrics), format: extOf(lyrics).slice(1) } : null,
-      hasMidi: false,
-      files: { audiofull, instrumental, vocals, coverart, bgimage, bgvideo, lyrics },
+      midi: midi ? { name: midi, url: mediaUrl(folder, midi) } : null,
+      midiChannel,
+      lyricsSource,
+      hasMidi: !!midi,
+      files: { audiofull, instrumental, vocals, coverart, bgimage, bgvideo, lyrics, midi },
     };
   }
 
@@ -464,7 +512,7 @@ function registerPlayer(ctx) {
         try {
           if (!infoName) {
             const guess = detectFields(dir);
-            const merged = { ...guess, ...info, title: info.title || guess.title || folder, idnum: num };
+            const merged = { ...guess, ...aliasInfo(info), title: info.title || guess.title || folder, idnum: num };
             fs.writeFileSync(path.join(dir, 'Infosong.txt'), buildInfoText(merged, num), 'utf8');
           } else {
             const file = path.join(dir, infoName);
@@ -516,7 +564,7 @@ function registerPlayer(ctx) {
     const infoName = findFileCI(dest, 'Infosong.txt');
     const info = infoName ? parseInfoText(fs.readFileSync(path.join(dest, infoName), 'utf8')) : {};
     if (!info.title) info.title = base.replace(/^\d{6}[-_\s]*/, '');
-    const merged = { ...detectFields(dest), ...info, idnum: num };
+    const merged = { ...detectFields(dest), ...aliasInfo(info), idnum: num };
     fs.writeFileSync(path.join(dest, 'Infosong.txt'), buildInfoText(merged, num), 'utf8');
     return folder;
   }
@@ -532,6 +580,7 @@ function registerPlayer(ctx) {
     const images = names.filter((n) => IMAGE_EXT.has(extOf(n)));
     const videos = names.filter((n) => VIDEO_EXT.has(extOf(n)));
     const lyric = names.find((n) => LYRIC_EXT.has(extOf(n)) && n.toLowerCase() !== 'infosong.txt');
+    const midi = names.find((n) => MIDI_EXT.has(extOf(n)));
     const copyAs = (name, target) => {
       fs.copyFileSync(path.join(path.dirname(filePaths[names.indexOf(name)]), name), path.join(dest, target));
     };
@@ -568,6 +617,10 @@ function registerPlayer(ctx) {
       fields.lyrics = `Lyrics${extOf(lyric)}`;
       copyAs(lyric, fields.lyrics);
     }
+    if (midi) {
+      fields.midi = `Midi${extOf(midi)}`;
+      copyAs(midi, fields.midi);
+    }
     fields.idnum = num;
     fs.writeFileSync(path.join(dest, 'Infosong.txt'), buildInfoText(fields, num), 'utf8');
     index.folders[folder] = folder;
@@ -583,9 +636,17 @@ function registerPlayer(ctx) {
     if (typeof patch.title === 'string') info.title = patch.title;
     if (typeof patch.artist === 'string') info.artist = patch.artist;
     if (typeof patch.writer === 'string') info.write = patch.writer;
+    if (typeof patch.midi === 'string') info.midi = patch.midi;
+    if (patch.midiChannel != null && Number.isInteger(Number(patch.midiChannel))) {
+      const ch = Number(patch.midiChannel);
+      info.midichannel = ch >= 0 && ch <= 15 ? String(ch) : '';
+    }
+    if (typeof patch.lyricsSource === 'string') {
+      info.lyricssource = /^(midi|file)$/i.test(patch.lyricsSource) ? patch.lyricsSource.toLowerCase() : '';
+    }
     const num = Number(String(info['id song'] || '').replace(/\D/g, '')) || Number(folder) || 0;
     info.idnum = num;
-    const merged = { ...detectFields(dir), ...info };
+    const merged = { ...detectFields(dir), ...aliasInfo(info) };
     fs.writeFileSync(path.join(dir, 'Infosong.txt'), buildInfoText(merged, num), 'utf8');
     return true;
   }
@@ -632,7 +693,9 @@ function registerPlayer(ctx) {
                               ? 'video/webm'
                               : ext === '.lrc' || ext === '.txt' || ext === '.srt' || ext === '.ttml' || ext === '.xml'
                                 ? 'text/plain; charset=utf-8'
-                                : 'application/octet-stream';
+                                : MIDI_EXT.has(ext)
+                                  ? 'audio/midi'
+                                  : 'application/octet-stream';
       const stat = fs.statSync(target);
       const range = request.headers.get('range');
       if (range) {
@@ -685,6 +748,30 @@ function registerPlayer(ctx) {
     phoneHtml = '<!doctype html><meta charset="utf-8"><body style="background:#111;color:#fff;font-family:sans-serif;padding:24px">Phone remote page is missing (player-phone.html).</body>';
   }
 
+  /** Stable name of this PC for the phone app (for example PC-7K2Q9F). */
+  function loadDeviceId() {
+    const dir = ctx.userData || (app && typeof app.getPath === 'function' ? app.getPath('userData') : '');
+    if (dir) {
+      const file = path.join(dir, 'player-device.json');
+      try {
+        const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+        if (saved && /^PC-[A-Z0-9]{6}$/.test(saved.deviceId || '')) return saved.deviceId;
+      } catch {
+        /* no saved name yet */
+      }
+      const id = randomDeviceCode('PC', 6);
+      try {
+        fs.mkdirSync(dir, { recursive: true });
+        fs.writeFileSync(file, JSON.stringify({ deviceId: id }, null, 2), 'utf8');
+      } catch {
+        /* keep the name for this run */
+      }
+      return id;
+    }
+    return randomDeviceCode('PC', 6);
+  }
+  const deviceId = loadDeviceId();
+
   const serverState = {
     code: newCode(),
     port: 0,
@@ -692,9 +779,15 @@ function registerPlayer(ctx) {
     listening: false,
     error: '',
   };
+  const httpState = { port: 0, listening: false };
+  const btState = { listening: false, name: '', channel: 0, error: '' };
   let httpsServer = null;
+  let httpServer = null;
+  let discoverySocket = null;
+  let btServer = null;
+  let btStarting = false;
   let serverReady = null;
-  const clients = new Map(); // clientId -> { id, label, paired, ws, micOn, micRate }
+  const clients = new Map(); // clientId -> { id, label, deviceId, paired, transport, ws, micOn, micRate }
   let clientSeq = 0;
   let phoneSeq = 0;
   let lastState = null;
@@ -702,7 +795,14 @@ function registerPlayer(ctx) {
   function phoneList() {
     return [...clients.values()]
       .filter((c) => c.paired)
-      .map((c) => ({ id: c.id, label: c.label, mic: !!c.micOn }));
+      .map((c) => ({ id: c.id, label: c.label, transport: c.transport, mic: !!c.micOn }));
+  }
+
+  function cleanDeviceName(value, max = 28) {
+    return String(value || '')
+      .replace(/[\u0000-\u001f\u007f]/g, '')
+      .trim()
+      .slice(0, max);
   }
 
   function notifyPhones() {
@@ -733,6 +833,70 @@ function registerPlayer(ctx) {
     return { ...(lastState || {}), library: phoneLibrary(), phones: phoneList() };
   }
 
+  /** YouTube search for the phone app (yt-dlp runs on this PC). */
+  async function phoneYtSearch(client, msg) {
+    const rid = msg.rid;
+    const q = String(msg.q || '').trim();
+    const fail = (error) => client.ws.sendJson({ t: 'ytSearchResult', rid, ok: false, items: [], error });
+    const ytdlp = ctx.ytdlp || {};
+    if (!q) return fail('Type what to search.');
+    if (!ytdlp.detect || !ytdlp.detect()) return fail('yt-dlp was not found on this computer.');
+    if (!ytdlp.run) return fail('YouTube search is not available in this build.');
+    const count = Math.max(1, Math.min(20, Number(msg.count) || 12));
+    const target = /^https?:\/\//i.test(q) ? q : `ytsearch${count}:${q}`;
+    const result = await ytdlp.run([
+      '--ignore-config',
+      '--no-warnings',
+      '--flat-playlist',
+      '--skip-download',
+      '--socket-timeout',
+      '20',
+      '--dump-json',
+      target,
+    ]);
+    if (!result || result.code !== 0) {
+      return fail(ytdlp.error ? ytdlp.error(result && result.stderr) : 'Search failed.');
+    }
+    const items = [];
+    for (const line of String(result.stdout || '').split(/\r?\n/)) {
+      if (!line.startsWith('{')) continue;
+      try {
+        const entry = JSON.parse(line);
+        const id = String(entry.id || '');
+        if (!/^[A-Za-z0-9_-]{11}$/.test(id)) continue;
+        items.push({
+          id,
+          title: String(entry.title || id),
+          channel: String(entry.channel || entry.uploader || ''),
+          duration: Number(entry.duration) || 0,
+          thumbnail: `https://i.ytimg.com/vi/${id}/hq720.jpg`,
+        });
+      } catch {
+        /* a non-JSON banner line */
+      }
+    }
+    client.ws.sendJson({ t: 'ytSearchResult', rid, ok: true, items, error: items.length ? '' : 'No results.' });
+  }
+
+  /** Download a YouTube song requested by the phone into the PC library. */
+  async function phoneYtAdd(client, msg) {
+    const rid = msg.rid;
+    const entry = {
+      id: String(msg.id || ''),
+      title: String(msg.title || ''),
+      channel: String(msg.channel || ''),
+      duration: Number(msg.duration) || 0,
+    };
+    const res = await ytAddEntry(entry);
+    if (res.ok) {
+      client.ws.sendJson({ t: 'ytAddResult', rid, ok: true, folder: res.folder || '', error: '' });
+      send('player:library-changed', { folder: res.folder || '', songs: res.songs || [] });
+      broadcast({ t: 'state', state: stateForPhones() });
+    } else {
+      client.ws.sendJson({ t: 'ytAddResult', rid, ok: false, error: res.error || 'Download failed.' });
+    }
+  }
+
   function handlePhoneMessage(client, text) {
     let msg;
     try {
@@ -749,9 +913,14 @@ function registerPlayer(ctx) {
       }
       if (!client.paired) {
         client.paired = true;
-        client.label = `PHONE ${++phoneSeq}`;
+        client.deviceId = cleanDeviceName(msg.deviceId || '');
+        client.label = cleanDeviceName(msg.name || '') || client.deviceId || `PHONE ${++phoneSeq}`;
       }
-      client.ws.sendJson({ t: 'paired', client: { id: client.id, label: client.label } });
+      client.ws.sendJson({
+        t: 'paired',
+        client: { id: client.id, label: client.label, transport: client.transport },
+        pc: { id: deviceId, name: deviceId },
+      });
       client.ws.sendJson({ t: 'state', state: stateForPhones() });
       notifyPhones();
       broadcast({ t: 'phones', phones: phoneList() });
@@ -759,6 +928,14 @@ function registerPlayer(ctx) {
     }
     if (!client.paired) return;
     if (msg.t === 'cmd' && typeof msg.cmd === 'string') {
+      if (msg.cmd === 'ytSearch') {
+        void phoneYtSearch(client, msg);
+        return;
+      }
+      if (msg.cmd === 'ytAdd') {
+        void phoneYtAdd(client, msg);
+        return;
+      }
       send('player:cmd', { clientId: client.id, label: client.label, ...msg });
       return;
     }
@@ -775,7 +952,40 @@ function registerPlayer(ctx) {
       client.micOn = false;
       client.ws.sendJson({ t: 'unpaired' });
       notifyPhones();
+      broadcast({ t: 'phones', phones: phoneList() });
     }
+  }
+
+  /** Register one phone connection (WebSocket over Wi-Fi, or RFCOMM over Bluetooth). */
+  function addClient(conn, transport) {
+    const id = `c${++clientSeq}`;
+    const client = {
+      id,
+      label: '',
+      deviceId: '',
+      paired: false,
+      transport: transport === 'bluetooth' ? 'bluetooth' : 'wifi',
+      ws: conn,
+      micOn: false,
+      micRate: 16000,
+    };
+    clients.set(id, client);
+    conn.on('text', (text) => handlePhoneMessage(client, text));
+    conn.on('binary', (payload) => {
+      if (!client.paired || !client.micOn) return;
+      if (payload.length > 32 * 1024) return;
+      send('player:mic-audio', { clientId: client.id, rate: client.micRate || 16000, data: payload });
+    });
+    conn.on('close', () => {
+      clients.delete(id);
+      if (client.paired) {
+        send('player:mic-state', { clientId: id, label: client.label, on: false });
+        notifyPhones();
+        broadcast({ t: 'phones', phones: phoneList() });
+      }
+    });
+    conn.sendJson({ t: 'hello', pc: { id: deviceId, name: deviceId }, transport: client.transport });
+    return client;
   }
 
   function onUpgrade(req, socket) {
@@ -792,25 +1002,7 @@ function registerPlayer(ctx) {
           'Connection: Upgrade\r\n' +
           `Sec-WebSocket-Accept: ${accept}\r\n\r\n`,
       );
-      const ws = new WsConn(socket);
-      const id = `c${++clientSeq}`;
-      const client = { id, label: '', paired: false, ws, micOn: false, micRate: 16000 };
-      clients.set(id, client);
-      ws.on('text', (text) => handlePhoneMessage(client, text));
-      ws.on('binary', (payload) => {
-        if (!client.paired || !client.micOn) return;
-        if (payload.length > 32 * 1024) return;
-        send('player:mic-audio', { clientId: client.id, rate: client.micRate || 16000, data: payload });
-      });
-      ws.on('close', () => {
-        clients.delete(id);
-        if (client.paired) {
-          send('player:mic-state', { clientId: id, label: client.label, on: false });
-          notifyPhones();
-          broadcast({ t: 'phones', phones: phoneList() });
-        }
-      });
-      ws.sendJson({ t: 'hello', label: '' });
+      addClient(new WsConn(socket), 'wifi');
     } catch {
       try {
         socket.destroy();
@@ -867,61 +1059,175 @@ function registerPlayer(ctx) {
     }
   }
 
-  function startServer() {
-    if (serverReady) return serverReady;
-    const tls = require('./player-tls.cjs');
-    serverReady = new Promise((resolve) => {
-      const ports = [8443, 8444, 8445, 8446, 8447, 8448];
+  /** Listen on the first free port of the list. */
+  function listenOn(create, ports, label) {
+    return new Promise((resolve) => {
       let attempt = 0;
       const tryPort = () => {
+        if (attempt >= ports.length) {
+          resolve({ server: null, port: 0, error: `${label}: no free port` });
+          return;
+        }
         const port = ports[attempt++];
-        const server = https.createServer({ key: tls.key, cert: tls.cert }, onRequest);
-        server.on('upgrade', (req, socket) => {
-          const url = String(req.url || '');
-          if (!url.startsWith('/ws')) {
-            socket.destroy();
-            return;
-          }
-          onUpgrade(req, socket);
-        });
+        const server = create();
         server.once('error', (err) => {
-          if (err && err.code === 'EADDRINUSE' && attempt < ports.length) {
-            try {
-              server.close();
-            } catch {
-              /* ignore */
-            }
+          try {
+            server.close();
+          } catch {
+            /* ignore */
+          }
+          if (err && err.code === 'EADDRINUSE') {
             tryPort();
             return;
           }
-          serverState.error = String(err && err.message ? err.message : err);
-          resolve(false);
+          resolve({ server: null, port: 0, error: String(err && err.message ? err.message : err) });
         });
-        server.listen(port, '0.0.0.0', () => {
-          httpsServer = server;
-          serverState.port = port;
-          serverState.addresses = lanAddresses();
-          serverState.listening = true;
-          serverState.error = '';
-          send('player:server', serverInfo());
-          resolve(true);
-        });
+        server.listen(port, '0.0.0.0', () => resolve({ server, port, error: '' }));
       };
       tryPort();
     });
+  }
+
+  /** UDP discovery: the phone app broadcasts "mk-discover" and gets this PC back. */
+  function startDiscovery() {
+    if (discoverySocket) return;
+    try {
+      const sock = dgram.createSocket({ type: 'udp4', reuseAddr: true });
+      sock.on('error', () => {
+        /* discovery is optional; the phone also accepts a typed address */
+      });
+      sock.on('message', (buf, rinfo) => {
+        try {
+          const msg = JSON.parse(buf.toString('utf8'));
+          if (!msg || msg.t !== 'mk-discover') return;
+          const reply = Buffer.from(
+            JSON.stringify({
+              t: 'mk-device',
+              v: 1,
+              app: 'MuKaraMake',
+              deviceId,
+              name: deviceId,
+              port: serverState.port,
+              wsPort: httpState.port,
+              tls: true,
+            }),
+            'utf8',
+          );
+          sock.send(reply, rinfo.port, rinfo.address, () => {});
+        } catch {
+          /* ignore malformed packets */
+        }
+      });
+      sock.bind(DISCOVERY_PORT, '0.0.0.0', () => {
+        try {
+          sock.setBroadcast(true);
+        } catch {
+          /* ignore */
+        }
+      });
+      discoverySocket = sock;
+    } catch {
+      /* ignore */
+    }
+  }
+
+  function startBtServer() {
+    if (btServer || btStarting) return;
+    btStarting = true;
+    const dir = ctx.userData || (app && typeof app.getPath === 'function' ? app.getPath('userData') : '');
+    btBridge
+      .startBt({
+        userData: dir,
+        onClient: (conn) => addClient(conn, 'bluetooth'),
+        onInfo: (info) => {
+          btState.listening = true;
+          btState.name = info.name || '';
+          btState.channel = info.channel || 0;
+          btState.error = '';
+          send('player:server', serverInfo());
+        },
+        onError: (message) => {
+          btState.listening = false;
+          btState.error = message || 'Bluetooth is not available.';
+          send('player:server', serverInfo());
+        },
+      })
+      .then((server) => {
+        btServer = server;
+        btStarting = false;
+        if (!server && !btState.error) btState.error = 'Bluetooth is not available.';
+      });
+  }
+
+  function startServer() {
+    if (serverReady) return serverReady;
+    const tls = require('./player-tls.cjs');
+    const upgrade = (req, socket) => {
+      const url = String(req.url || '');
+      if (!url.startsWith('/ws')) {
+        socket.destroy();
+        return;
+      }
+      onUpgrade(req, socket);
+    };
+    serverReady = (async () => {
+      const httpsResult = await listenOn(
+        () => {
+          const server = https.createServer({ key: tls.key, cert: tls.cert }, onRequest);
+          server.on('upgrade', upgrade);
+          return server;
+        },
+        [8443, 8444, 8445, 8446, 8447, 8448],
+        'HTTPS',
+      );
+      if (httpsResult.server) {
+        httpsServer = httpsResult.server;
+        serverState.port = httpsResult.port;
+        serverState.addresses = lanAddresses();
+        serverState.listening = true;
+        serverState.error = '';
+      } else {
+        serverState.error = httpsResult.error;
+      }
+      // Plain HTTP + WebSocket for the MuKaraMake Remote phone app (no certificate warning).
+      const httpResult = await listenOn(
+        () => {
+          const server = http.createServer(onRequest);
+          server.on('upgrade', upgrade);
+          return server;
+        },
+        [8080, 8081, 8082, 8083, 8084, 8085],
+        'HTTP',
+      );
+      if (httpResult.server) {
+        httpServer = httpResult.server;
+        httpState.port = httpResult.port;
+        httpState.listening = true;
+      }
+      startDiscovery();
+      startBtServer();
+      send('player:server', serverInfo());
+      return !!httpsResult.server;
+    })();
     return serverReady;
   }
 
   function serverInfo() {
     const urls = serverState.addresses.map((ip) => `https://${ip}:${serverState.port}`);
+    const wsUrls = serverState.addresses.map((ip) => `ws://${ip}:${httpState.port}/ws`);
     return {
       running: serverState.listening,
       error: serverState.error,
       port: serverState.port,
+      wsPort: httpState.port,
       urls,
       url: urls[0] || (serverState.listening ? `https://127.0.0.1:${serverState.port}` : ''),
+      wsUrls,
       code: serverState.code,
+      deviceId,
+      deviceName: deviceId,
       phones: phoneList(),
+      bt: { listening: btState.listening, name: btState.name, channel: btState.channel, error: btState.error },
       root: libraryRoot,
     };
   }
@@ -937,7 +1243,33 @@ function registerPlayer(ctx) {
       }
       httpsServer = null;
     }
+    if (httpServer) {
+      try {
+        httpServer.close();
+      } catch {
+        /* ignore */
+      }
+      httpServer = null;
+    }
+    if (discoverySocket) {
+      try {
+        discoverySocket.close();
+      } catch {
+        /* ignore */
+      }
+      discoverySocket = null;
+    }
+    if (btServer) {
+      try {
+        btServer.stop();
+      } catch {
+        /* ignore */
+      }
+      btServer = null;
+    }
     serverState.listening = false;
+    httpState.listening = false;
+    httpState.port = 0;
     serverReady = null;
   }
 
@@ -986,7 +1318,7 @@ function registerPlayer(ctx) {
       title: 'Choose song files (audio, lyrics, cover)',
       properties: ['openFile', 'multiSelections'],
       filters: [
-        { name: 'Song files', extensions: ['mp3', 'wav', 'flac', 'm4a', 'ogg', 'opus', 'lrc', 'srt', 'krc', 'ttml', 'txt', 'png', 'jpg', 'jpeg', 'webp', 'mp4', 'webm', 'mkv'] },
+        { name: 'Song files', extensions: ['mp3', 'wav', 'flac', 'm4a', 'ogg', 'opus', 'lrc', 'srt', 'krc', 'ttml', 'txt', 'mid', 'kar', 'png', 'jpg', 'jpeg', 'webp', 'mp4', 'webm', 'mkv'] },
         { name: 'All files', extensions: ['*'] },
       ],
     });
@@ -1068,7 +1400,7 @@ function registerPlayer(ctx) {
       const info = infoName ? parseInfoText(fs.readFileSync(path.join(dir, infoName), 'utf8')) : {};
       info.lyrics = name;
       info.idnum = Number(song.id) || 0;
-      fs.writeFileSync(path.join(dir, 'Infosong.txt'), buildInfoText({ ...detectFields(dir), ...info }, info.idnum), 'utf8');
+      fs.writeFileSync(path.join(dir, 'Infosong.txt'), buildInfoText({ ...detectFields(dir), ...aliasInfo(info) }, info.idnum), 'utf8');
       return { ok: true, songs: scanSongs() };
     } catch (e) {
       return { ok: false, error: String(e && e.message ? e.message : e) };
@@ -1076,7 +1408,7 @@ function registerPlayer(ctx) {
   });
 
   /** Download a YouTube video as a new library song (audio mp3 + cover). */
-  ipcMain.handle('player:yt-add', async (_event, entry) => {
+  async function ytAddEntry(entry) {
     try {
       const videoId = String(entry && entry.id ? entry.id : '');
       if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) return { ok: false, error: 'Bad video id.' };
@@ -1158,6 +1490,125 @@ function registerPlayer(ctx) {
       return { ok: true, folder, songs: scanSongs() };
     } catch (e) {
       return { ok: false, error: String(e && e.message ? e.message : e) };
+    }
+  }
+
+  ipcMain.handle('player:yt-add', (_event, entry) => ytAddEntry(entry));
+
+  /** Save the chosen guide MIDI channel and lyric source for a song. */
+  ipcMain.handle('player:set-midi', (_event, folder, settings) => {
+    try {
+      const song = folderOfSong(String(folder || ''));
+      if (!song) return { ok: false, error: 'Song not found.', songs: scanSongs() };
+      const patch = {};
+      if (settings && settings.midiChannel != null) patch.midiChannel = Number(settings.midiChannel);
+      if (settings && typeof settings.lyricsSource === 'string') patch.lyricsSource = settings.lyricsSource;
+      const ok = updateInfo(song.folder, patch);
+      return { ok, songs: scanSongs() };
+    } catch (e) {
+      return { ok: false, error: String(e && e.message ? e.message : e), songs: scanSongs() };
+    }
+  });
+
+  /** Copy a user-picked .mid / .kar file into the song folder and use it. */
+  ipcMain.handle('player:add-midi', async (_event, folder) => {
+    try {
+      const song = folderOfSong(String(folder || ''));
+      if (!song) return { ok: false, error: 'Song not found.' };
+      const win = ctx.window ? ctx.window() : null;
+      const { canceled, filePaths } = await dialog.showOpenDialog(win, {
+        title: 'Choose a MIDI file (.mid or .kar)',
+        properties: ['openFile'],
+        filters: [
+          { name: 'MIDI', extensions: ['mid', 'midi', 'kar'] },
+          { name: 'All files', extensions: ['*'] },
+        ],
+      });
+      if (canceled || !filePaths || !filePaths[0]) return { ok: false, canceled: true };
+      const src = filePaths[0];
+      const base = path.basename(src).replace(/[\\/:*?"<>|]/g, '_') || 'Midi.mid';
+      const dir = path.join(libraryRoot, song.folder);
+      const name = MIDI_EXT.has(extOf(base)) ? base : `${base}.mid`;
+      fs.copyFileSync(src, path.join(dir, name));
+      updateInfo(song.folder, { midi: name, midiChannel: null, lyricsSource: '' });
+      return { ok: true, midi: name, songs: scanSongs() };
+    } catch (e) {
+      return { ok: false, error: String(e && e.message ? e.message : e), songs: scanSongs() };
+    }
+  });
+
+  /* ---------------------------------------------------- GAME / scoring */
+
+  ipcMain.handle('player:game-models', () => {
+    if (!ctx.game) return { ok: false, error: 'The GAME model runner is not available in this build.', models: [], active: '' };
+    try {
+      return { ok: true, ...ctx.game.listModels() };
+    } catch (e) {
+      return { ok: false, error: String(e && e.message ? e.message : e), models: [], active: '' };
+    }
+  });
+
+  ipcMain.handle('player:game-install', async (_event, id) => {
+    if (!ctx.game) return { ok: false, error: 'The GAME model runner is not available in this build.' };
+    try {
+      const state = await ctx.game.installModel(String(id || ''));
+      return { ok: true, ...state };
+    } catch (e) {
+      let state = { models: [], active: '' };
+      try {
+        state = ctx.game.listModels();
+      } catch {
+        /* keep empty */
+      }
+      return { ok: false, error: String(e && e.message ? e.message : e), ...state };
+    }
+  });
+
+  ipcMain.handle('player:game-remove', (_event, id) => {
+    if (!ctx.game) return { ok: false, error: 'The GAME model runner is not available in this build.' };
+    try {
+      return { ok: true, ...ctx.game.removeModel(String(id || '')) };
+    } catch (e) {
+      return { ok: false, error: String(e && e.message ? e.message : e) };
+    }
+  });
+
+  ipcMain.handle('player:game-use', (_event, id) => {
+    if (!ctx.game) return { ok: false, error: 'The GAME model runner is not available in this build.' };
+    try {
+      return { ok: true, ...ctx.game.useModel(String(id || '')) };
+    } catch (e) {
+      return { ok: false, error: String(e && e.message ? e.message : e) };
+    }
+  });
+
+  /** Turn the song's Vocals file into a MIDI guide (Midi.mid) with GAME. */
+  ipcMain.handle('player:game-transcribe', async (_event, folder, opts) => {
+    try {
+      const song = folderOfSong(String(folder || ''));
+      if (!song) return { ok: false, error: 'Song not found.', songs: scanSongs() };
+      if (!ctx.game) return { ok: false, error: 'The GAME model runner is not available in this build.', songs: scanSongs() };
+      const vocals = song.files.vocals;
+      if (!vocals) {
+        return {
+          ok: false,
+          error: 'This song has no Vocals file. Add the vocals track first (Infosong.txt: Vocals: …).',
+          songs: scanSongs(),
+        };
+      }
+      const dir = path.join(libraryRoot, song.folder);
+      const outFile = path.join(dir, 'Midi.mid');
+      const result = await ctx.game.transcribe({
+        audioFile: path.join(dir, vocals),
+        outFile,
+        language: opts && opts.language ? String(opts.language) : '',
+        label: song.id,
+      });
+      if (!result.ok) return { ok: false, error: result.error || 'Transcription failed.', songs: scanSongs() };
+      updateInfo(song.folder, { midi: 'Midi.mid', midiChannel: null });
+      return { ok: true, midi: 'Midi.mid', notes: result.notes || 0, songs: scanSongs() };
+    } catch (e) {
+      return { ok: false, error: String(e && e.message ? e.message : e), songs: scanSongs() };
     }
   });
 

@@ -6,6 +6,8 @@ import { drawFrame } from '../../lib/renderer';
 import { DEFAULT_STYLE, type BackgroundMedia, type Line, type Project, type Style } from '../../types';
 import {
   playerBridge,
+  type GameModel,
+  type GameProgress,
   type PlayerCommand,
   type PlayerMicChunk,
   type PlayerPhone,
@@ -13,6 +15,17 @@ import {
   type PlayerSong,
   type YtSearchEntry,
 } from '../../lib/playerBridge';
+import { parseMidi, midiLyricsToLines, midiHasLyrics, type ParsedMidi } from '../../lib/midi';
+import {
+  PitchDetector,
+  ScoreSession,
+  guideNotesFromMidi,
+  hzToMidi,
+  type GuideNote,
+  type LiveScore,
+  type ScoreResult,
+} from '../../lib/midiScore';
+import { MicDelayPanel, MidiPanel, PitchGuide, ResultOverlay, ScoreHUD } from './ScoreUI';
 import { ytdlpBridge } from '../../lib/ytdlp';
 import { findLyrics, loadCandidateText, LYRICS_SOURCES } from '../../lib/lyricsSources';
 
@@ -21,7 +34,68 @@ type BrowseTab = 'device' | 'youtube';
 type TrackKey = 'full' | 'inst' | 'vocals';
 type MicMode = 'off' | 'pc' | 'phone';
 
-const EMPTY_SERVER: PlayerServer = { running: false, error: '', port: 0, urls: [], url: '', code: '-----', phones: [], root: '' };
+const EMPTY_SERVER: PlayerServer = {
+  running: false,
+  error: '',
+  port: 0,
+  wsPort: 0,
+  urls: [],
+  url: '',
+  wsUrls: [],
+  code: '-----',
+  deviceId: '',
+  deviceName: '',
+  phones: [],
+  bt: { listening: false, name: '', channel: 0, error: '' },
+  root: '',
+};
+const EMPTY_LIVE: LiveScore = {
+  score: 0,
+  combo: 0,
+  bestCombo: 0,
+  counts: { accurate: 0, close: 0, missed: 0, total: 0 },
+  activeIndex: -1,
+  activeTier: 'silent',
+  micMidi: 0,
+  singing: false,
+};
+const BEST_KEY = 'mukaramake.player.best.v1';
+const MIC_DELAY_KEY = 'mukaramake.player.micDelay.v1';
+
+function readMicDelay(): number {
+  try {
+    const v = Number(window.localStorage.getItem(MIC_DELAY_KEY));
+    return Number.isFinite(v) && v > 0 ? Math.min(2.5, v) : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function writeMicDelay(seconds: number): void {
+  try {
+    if (seconds > 0) window.localStorage.setItem(MIC_DELAY_KEY, String(seconds));
+    else window.localStorage.removeItem(MIC_DELAY_KEY);
+  } catch {
+    /* the delay still applies for this session */
+  }
+}
+
+function readBestScores(): Record<string, number> {
+  try {
+    const data = JSON.parse(window.localStorage.getItem(BEST_KEY) || '{}');
+    return data && typeof data === 'object' ? data : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeBestScores(map: Record<string, number>): void {
+  try {
+    window.localStorage.setItem(BEST_KEY, JSON.stringify(map));
+  } catch {
+    /* the score still shows for this song */
+  }
+}
 
 /** Look of the player lyrics: two centred rows, white text, green sweep. */
 const PLAYER_STYLE: Style = (() => {
@@ -179,6 +253,24 @@ export function PlayerApp({ onOpenEditor }: { onOpenEditor: () => void }) {
   const [busyText, setBusyText] = useState('');
   const [addMenu, setAddMenu] = useState(false);
 
+  // MIDI guide, GAME models and scoring
+  const [midi, setMidi] = useState<ParsedMidi | null>(null);
+  const [midiName, setMidiName] = useState('');
+  const [midiChannel, setMidiChannel] = useState(-1);
+  const [lyricsSource, setLyricsSource] = useState<'midi' | 'file'>('file');
+  const [midiReload, setMidiReload] = useState(0);
+  const [midiOpen, setMidiOpen] = useState(false);
+  const [models, setModels] = useState<GameModel[]>([]);
+  const [activeModel, setActiveModel] = useState('');
+  const [gameJob, setGameJob] = useState<GameProgress | null>(null);
+  const [liveScore, setLiveScore] = useState<LiveScore>(EMPTY_LIVE);
+  const [result, setResult] = useState<ScoreResult | null>(null);
+  const [bestScore, setBestScore] = useState(0);
+  const [isNewBest, setIsNewBest] = useState(false);
+  const [nextCountdown, setNextCountdown] = useState(0);
+  const [micDelay, setMicDelay] = useState(readMicDelay);
+  const [delayOpen, setDelayOpen] = useState(false);
+
   // YouTube tab
   const [ytQuery, setYtQuery] = useState('');
   const [ytItems, setYtItems] = useState<YtSearchEntry[]>([]);
@@ -201,6 +293,16 @@ export function PlayerApp({ onOpenEditor }: { onOpenEditor: () => void }) {
   const loadToken = useRef(0);
   const toastTimer = useRef(0);
   const barTimer = useRef(0);
+  const midiChannelRef = useRef(-1);
+  const guideNotesRef = useRef<GuideNote[]>([]);
+  const scorerRef = useRef<ScoreSession | null>(null);
+  const liveScoreRef = useRef<LiveScore>(EMPTY_LIVE);
+  const detectorRef = useRef<PitchDetector | null>(null);
+  const micAnalyserRef = useRef<AnalyserNode | null>(null);
+  const resultRef = useRef<ScoreResult | null>(null);
+  const micDelayRef = useRef(micDelay);
+  /** Plays a song the phone app just downloaded into the library. */
+  const phonePlayRef = useRef<((folder: string, songs: PlayerSong[]) => void) | null>(null);
 
   currentRef.current = current;
   songsRef.current = songs;
@@ -211,6 +313,9 @@ export function PlayerApp({ onOpenEditor }: { onOpenEditor: () => void }) {
   micModeRef.current = micMode;
   screenRef.current = screen;
   bgRef.current = bg;
+  midiChannelRef.current = midiChannel;
+  liveScoreRef.current = liveScore;
+  micDelayRef.current = micDelay;
 
   const say = useCallback((text: string) => {
     setToast(text);
@@ -247,12 +352,24 @@ export function PlayerApp({ onOpenEditor }: { onOpenEditor: () => void }) {
       .catch(() => undefined);
     const offPhones = bridge.onPhones((phones) => setServer((prev) => ({ ...prev, phones })));
     const offServer = bridge.onServer((info) => setServer(info));
+    const offLibrary = bridge.onLibraryChanged((payload) => {
+      void (async () => {
+        try {
+          const res = await bridge.rescan();
+          applySongs(res.songs || []);
+          phonePlayRef.current?.(String((payload && payload.folder) || ''), res.songs || []);
+        } catch {
+          /* the song is still added; the next refresh shows it */
+        }
+      })();
+    });
     return () => {
       cancelled = true;
       offPhones();
       offServer();
+      offLibrary();
     };
-  }, [bridge, loadLibrary]);
+  }, [bridge, loadLibrary, applySongs]);
 
   /* ------------------------------------------------------------ YouTube */
 
@@ -391,6 +508,12 @@ export function PlayerApp({ onOpenEditor }: { onOpenEditor: () => void }) {
       setDuration(0);
       setPosition(0);
       setPlaying(false);
+      setResult(null);
+      resultRef.current = null;
+      setNextCountdown(0);
+      setLiveScore(EMPTY_LIVE);
+      liveScoreRef.current = EMPTY_LIVE;
+      scorerRef.current = new ScoreSession(guideNotesRef.current);
       setQueue((q) => q.filter((id) => id !== song.id));
       const key: TrackKey = song.audioFull ? 'full' : song.instrumental ? 'inst' : 'vocals';
       setTrack(key);
@@ -411,6 +534,11 @@ export function PlayerApp({ onOpenEditor }: { onOpenEditor: () => void }) {
   );
   const startSongRef = useRef(startSong);
   startSongRef.current = startSong;
+  phonePlayRef.current = (folder, list) => {
+    if (!folder) return;
+    const song = list.find((s) => s.folder === folder);
+    if (song) void startSong(song);
+  };
 
   const playNext = useCallback(() => {
     const q = [...queueRef.current];
@@ -438,6 +566,9 @@ export function PlayerApp({ onOpenEditor }: { onOpenEditor: () => void }) {
     (t: number) => {
       engine.seek(t);
       setPosition(engine.currentTime);
+      scorerRef.current = new ScoreSession(guideNotesRef.current);
+      liveScoreRef.current = EMPTY_LIVE;
+      setLiveScore(EMPTY_LIVE);
     },
     [engine],
   );
@@ -487,11 +618,66 @@ export function PlayerApp({ onOpenEditor }: { onOpenEditor: () => void }) {
     setPlaying(false);
     setQueueOpen(false);
     setScreen('browse');
+    setResult(null);
+    resultRef.current = null;
+    setNextCountdown(0);
+    scorerRef.current = new ScoreSession(guideNotesRef.current);
+    liveScoreRef.current = EMPTY_LIVE;
+    setLiveScore(EMPTY_LIVE);
   }, [engine]);
 
-  // Song end -> next in the queue.
+  /** Finish the scoring session, save the best score and show the result card. */
+  const finishScoring = useCallback((): boolean => {
+    const session = scorerRef.current;
+    if (!session || !guideNotesRef.current.length) return false;
+    const res = session.finish();
+    resultRef.current = res;
+    setResult(res);
+    const cur = currentRef.current;
+    let best = 0;
+    let fresh = false;
+    if (cur) {
+      const map = readBestScores();
+      best = Number(map[cur.id]) || 0;
+      if (res.score > best) {
+        map[cur.id] = res.score;
+        writeBestScores(map);
+        best = res.score;
+        fresh = true;
+      }
+    }
+    setBestScore(best);
+    setIsNewBest(fresh);
+    return true;
+  }, []);
+  const finishScoringRef = useRef(finishScoring);
+  finishScoringRef.current = finishScoring;
+
+  const closeResult = useCallback(() => {
+    setResult(null);
+    resultRef.current = null;
+    setNextCountdown(0);
+  }, []);
+
+  const resultNext = useCallback(() => {
+    closeResult();
+    playNext();
+  }, [closeResult, playNext]);
+
+  const resultAgain = useCallback(() => {
+    const cur = currentRef.current;
+    closeResult();
+    if (cur) void startSongRef.current(cur);
+  }, [closeResult]);
+
+  // Song end -> result card (when scoring) or next in the queue.
   useEffect(() => {
     engine.onEnded = () => {
+      if (finishScoringRef.current()) {
+        setPlaying(false);
+        if (queueRef.current.length) setNextCountdown(10);
+        return;
+      }
       if (queueRef.current.length) playNext();
       else setPlaying(false);
     };
@@ -499,6 +685,22 @@ export function PlayerApp({ onOpenEditor }: { onOpenEditor: () => void }) {
       engine.onEnded = null;
     };
   }, [engine, playNext]);
+
+  // Auto-advance to the next song after the result card has shown for a while.
+  useEffect(() => {
+    if (!result || nextCountdown <= 0) return;
+    const timer = window.setTimeout(() => {
+      if (nextCountdown <= 1) {
+        setResult(null);
+        resultRef.current = null;
+        setNextCountdown(0);
+        playNext();
+      } else {
+        setNextCountdown(nextCountdown - 1);
+      }
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [result, nextCountdown, playNext]);
 
   // Position clock.
   useEffect(() => {
@@ -559,13 +761,29 @@ export function PlayerApp({ onOpenEditor }: { onOpenEditor: () => void }) {
     else video.pause();
   }, [bg, playing]);
 
-  const project = useMemo<Project | null>(() => {
-    if (!current || !lyrics.text.trim()) return null;
-    let lines: Line[] = [];
+  const midiLines = useMemo<Line[]>(() => {
+    if (!midi || !midiHasLyrics(midi)) return [];
     try {
-      lines = parseLyricsFile(`Lyrics.${lyrics.format || 'lrc'}`, lyrics.text);
+      return midiLyricsToLines(midi.lyrics, 42);
     } catch {
-      lines = [];
+      return [];
+    }
+  }, [midi]);
+
+  const project = useMemo<Project | null>(() => {
+    if (!current) return null;
+    let lines: Line[] = [];
+    const useMidiLyrics = lyricsSource === 'midi' && midiLines.length > 0;
+    if (useMidiLyrics) {
+      lines = midiLines;
+    } else if (lyrics.text.trim()) {
+      try {
+        lines = parseLyricsFile(`Lyrics.${lyrics.format || 'lrc'}`, lyrics.text);
+      } catch {
+        lines = [];
+      }
+    } else if (midiLines.length) {
+      lines = midiLines;
     }
     lines = lines
       .filter((l) => !l.untimed)
@@ -573,8 +791,300 @@ export function PlayerApp({ onOpenEditor }: { onOpenEditor: () => void }) {
       .map((l, i) => ({ ...l, row: (i % 2) as 0 | 1 }));
     if (!lines.length) return null;
     return { version: 1, title: current.title, lines, style: PLAYER_STYLE };
-  }, [current, lyrics]);
+  }, [current, lyrics, midiLines, lyricsSource]);
   projectRef.current = project;
+
+  /* ------------------------------------------------ MIDI guide + scoring */
+
+  const guideNotes = useMemo<GuideNote[]>(() => {
+    if (!midi || midiChannel < 0) return [];
+    return guideNotesFromMidi(midi, midiChannel);
+  }, [midi, midiChannel]);
+  guideNotesRef.current = guideNotes;
+
+  const currentFolder = current?.folder || '';
+  const currentMidiUrl = current?.midi?.url || '';
+
+  // Read the guide MIDI of the song (channels, notes, karaoke lyrics).
+  useEffect(() => {
+    if (!currentFolder || !currentMidiUrl) {
+      setMidi(null);
+      setMidiName('');
+      setMidiChannel(-1);
+      return;
+    }
+    let cancelled = false;
+    const song = currentRef.current;
+    setMidi(null);
+    setMidiName(song?.midi?.name || '');
+    (async () => {
+      try {
+        const res = await fetch(currentMidiUrl);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const buf = await res.arrayBuffer();
+        if (cancelled) return;
+        const parsed = parseMidi(buf);
+        const settings = currentRef.current;
+        setMidi(parsed);
+        const saved = settings?.midiChannel ?? -1;
+        let ch = parsed.channels.some((c) => c.channel === saved) ? saved : parsed.defaultChannel;
+        if (!parsed.channels.some((c) => c.channel === ch)) ch = -1;
+        setMidiChannel(ch);
+        const canMidi = midiHasLyrics(parsed);
+        const hasFile = !!settings?.lyrics;
+        const savedSrc = settings?.lyricsSource || '';
+        let src: 'midi' | 'file' = hasFile ? 'file' : canMidi ? 'midi' : 'file';
+        if (savedSrc === 'midi' && canMidi) src = 'midi';
+        else if (savedSrc === 'file' && hasFile) src = 'file';
+        else if (!hasFile && canMidi) src = 'midi';
+        setLyricsSource(src);
+      } catch (e) {
+        if (!cancelled) {
+          setMidi(null);
+          setMidiChannel(-1);
+          say(`Cannot read the MIDI file: ${msg(e)}`);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [currentFolder, currentMidiUrl, midiReload, say]);
+
+  // A new guide (song, channel, MIDI file) starts a fresh scoring session.
+  useEffect(() => {
+    scorerRef.current = new ScoreSession(guideNotes);
+    liveScoreRef.current = EMPTY_LIVE;
+    setLiveScore(EMPTY_LIVE);
+  }, [guideNotes, currentFolder]);
+
+  const refreshModels = useCallback(async () => {
+    if (!bridge) return;
+    try {
+      const res = await bridge.gameModels();
+      if (res.ok) {
+        setModels(res.models || []);
+        setActiveModel(res.active || '');
+      }
+    } catch {
+      /* the panel shows the bridge error when a button is pressed */
+    }
+  }, [bridge]);
+
+  useEffect(() => {
+    if (!bridge) return;
+    void refreshModels();
+    const off = bridge.onGameProgress((p) => setGameJob(p));
+    return () => off();
+  }, [bridge, refreshModels]);
+
+  const saveMidiSettings = useCallback(
+    async (folder: string, patch: { midiChannel?: number; lyricsSource?: '' | 'midi' | 'file' }) => {
+      if (!bridge) return;
+      try {
+        const res = await bridge.setMidi(folder, patch);
+        if (res.songs) applySongs(res.songs, root);
+        setCurrent((cur) => {
+          if (!cur || cur.folder !== folder) return cur;
+          const next = { ...cur };
+          if (patch.midiChannel != null) next.midiChannel = patch.midiChannel;
+          if (typeof patch.lyricsSource === 'string') {
+            next.lyricsSource = patch.lyricsSource === 'midi' || patch.lyricsSource === 'file' ? patch.lyricsSource : '';
+          }
+          return next;
+        });
+      } catch {
+        /* the choice still holds for this song */
+      }
+    },
+    [bridge, applySongs, root],
+  );
+
+  const changeMidiChannel = useCallback(
+    (ch: number) => {
+      setMidiChannel(ch);
+      const song = currentRef.current;
+      if (song) void saveMidiSettings(song.folder, { midiChannel: ch });
+    },
+    [saveMidiSettings],
+  );
+
+  const changeLyricsSource = useCallback(
+    (src: 'midi' | 'file') => {
+      setLyricsSource(src);
+      const song = currentRef.current;
+      if (song) void saveMidiSettings(song.folder, { lyricsSource: src });
+    },
+    [saveMidiSettings],
+  );
+
+  const installModel = useCallback(
+    async (id: string) => {
+      if (!bridge) return;
+      setGameJob({ kind: 'install', id, percent: 0, stage: 'Starting the download…' });
+      try {
+        const res = await bridge.gameInstall(id);
+        if (res.models && res.models.length) {
+          setModels(res.models);
+          setActiveModel(res.active || '');
+        }
+        if (!res.ok) say(res.error || 'Could not install the GAME model.');
+        else say('GAME model installed and selected.');
+      } catch (e) {
+        say(`Install model: ${msg(e)}`);
+      } finally {
+        setGameJob(null);
+      }
+    },
+    [bridge, say],
+  );
+
+  const removeModel = useCallback(
+    async (id: string) => {
+      if (!bridge) return;
+      const model = models.find((m) => m.id === id);
+      if (!window.confirm(`Remove ${model?.label || id} from this computer?`)) return;
+      try {
+        const res = await bridge.gameRemove(id);
+        if (res.models && res.models.length) {
+          setModels(res.models);
+          setActiveModel(res.active || '');
+        }
+        if (!res.ok) say(res.error || 'Could not remove the model.');
+      } catch (e) {
+        say(`Remove model: ${msg(e)}`);
+      }
+    },
+    [bridge, models, say],
+  );
+
+  const useModel = useCallback(
+    async (id: string) => {
+      if (!bridge) return;
+      try {
+        const res = await bridge.gameUse(id);
+        if (res.models && res.models.length) {
+          setModels(res.models);
+          setActiveModel(res.active || '');
+        }
+        if (!res.ok) say(res.error || 'Could not select the model.');
+      } catch (e) {
+        say(`Select model: ${msg(e)}`);
+      }
+    },
+    [bridge, say],
+  );
+
+  const transcribeVocals = useCallback(
+    async (language: string) => {
+      const song = currentRef.current;
+      if (!bridge || !song) return;
+      setGameJob({ kind: 'transcribe', percent: 0, stage: 'Starting…' });
+      try {
+        const res = await bridge.gameTranscribe(song.folder, { language });
+        if (res.songs) applySongs(res.songs, root);
+        if (!res.ok) {
+          say(res.error || 'Could not create the MIDI from the vocals.');
+          return;
+        }
+        const updated = (res.songs || []).find((s) => s.folder === song.folder);
+        if (updated) {
+          setCurrent(updated);
+          setMidiName(updated.midi?.name || 'Midi.mid');
+        }
+        setMidiReload((n) => n + 1);
+        say(`MIDI created: ${res.notes || 0} notes. Scoring is ready.`);
+      } catch (e) {
+        say(`Create MIDI: ${msg(e)}`);
+      } finally {
+        setGameJob(null);
+      }
+    },
+    [bridge, applySongs, root, say],
+  );
+
+  const pickMidi = useCallback(async () => {
+    const song = currentRef.current;
+    if (!bridge || !song) return;
+    try {
+      const res = await bridge.addMidi(song.folder);
+      if (res.canceled) return;
+      if (res.songs) applySongs(res.songs, root);
+      if (!res.ok) {
+        say(res.error || 'Could not add the MIDI file.');
+        return;
+      }
+      const updated = (res.songs || []).find((s) => s.folder === song.folder);
+      if (updated) setCurrent(updated);
+      setMidiReload((n) => n + 1);
+      say('MIDI file added.');
+    } catch (e) {
+      say(`Add MIDI: ${msg(e)}`);
+    }
+  }, [bridge, applySongs, root, say]);
+
+  /** Pitch class heard by the microphone now (for the delay test), or -1. */
+  const getMicPc = useCallback((): number => {
+    const analyser = micAnalyserRef.current;
+    if (micModeRef.current === 'off' || !analyser) return -1;
+    const detector = detectorRef.current || (detectorRef.current = new PitchDetector(2048));
+    const buf = new Float32Array(2048);
+    analyser.getFloatTimeDomainData(buf);
+    const rate = micCtxRef.current?.sampleRate || 48000;
+    const { hz, clarity, rms } = detector.detect(buf, rate);
+    if (!(clarity > 0.82 && rms > 0.006 && hz >= 75 && hz <= 1200)) return -1;
+    return ((Math.round(hzToMidi(hz)) % 12) + 12) % 12;
+  }, []);
+
+  const applyMicDelay = useCallback((seconds: number) => {
+    const value = Math.max(0, Math.min(2.5, Math.round(seconds * 100) / 100));
+    micDelayRef.current = value;
+    setMicDelay(value);
+    writeMicDelay(value);
+    // A new delay moves the score clock, so start the scoring fresh.
+    scorerRef.current = new ScoreSession(guideNotesRef.current);
+    liveScoreRef.current = EMPTY_LIVE;
+    setLiveScore(EMPTY_LIVE);
+  }, []);
+
+  // Microphone -> pitch -> score, about 20 times a second while a song plays.
+  useEffect(() => {
+    if (screen !== 'play') return;
+    const detector = detectorRef.current || (detectorRef.current = new PitchDetector(2048));
+    const buf = new Float32Array(2048);
+    let raf = 0;
+    let last = 0;
+    const tick = () => {
+      raf = requestAnimationFrame(tick);
+      if (screenRef.current !== 'play') return;
+      const session = scorerRef.current;
+      if (!session) return;
+      const nowMs = performance.now();
+      if (nowMs - last < 45) return;
+      last = nowMs;
+      let live: LiveScore;
+      const analyser = micAnalyserRef.current;
+      // The microphone audio arrives late by micDelay seconds, so the frame
+      // heard now belongs to an earlier moment of the song.
+      const scoreTime = engine.currentTime - micDelayRef.current;
+      if (micModeRef.current === 'off' || !analyser) {
+        live = session.update(scoreTime, 0, false);
+      } else {
+        analyser.getFloatTimeDomainData(buf);
+        const rate = micCtxRef.current?.sampleRate || 48000;
+        const { hz, clarity, rms } = detector.detect(buf, rate);
+        const singing = clarity > 0.82 && rms > 0.006 && hz >= 75 && hz <= 1200;
+        live = session.update(scoreTime, singing ? hzToMidi(hz) : 0, singing);
+      }
+      liveScoreRef.current = live;
+      setLiveScore(live);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [screen, engine]);
+
+  const getPlayTime = useCallback(() => engine.currentTime, [engine]);
+  const getLiveScore = useCallback(() => liveScoreRef.current, []);
 
   /* -------------------------------------------------------- phone state */
 
@@ -620,6 +1130,10 @@ export function PlayerApp({ onOpenEditor }: { onOpenEditor: () => void }) {
         micGainRef.current = micCtxRef.current.createGain();
         micGainRef.current.gain.value = micVolume;
         micGainRef.current.connect(micCtxRef.current.destination);
+        const analyser = micCtxRef.current.createAnalyser();
+        analyser.fftSize = 2048;
+        analyser.smoothingTimeConstant = 0;
+        micAnalyserRef.current = analyser;
       } catch {
         return null;
       }
@@ -667,6 +1181,7 @@ export function PlayerApp({ onOpenEditor }: { onOpenEditor: () => void }) {
           pcStreamRef.current = stream;
           const source = ctx.createMediaStreamSource(stream);
           source.connect(micGainRef.current);
+          if (micAnalyserRef.current) source.connect(micAnalyserRef.current);
           pcSourceRef.current = source;
         } catch {
           say('The PC microphone is not available (permission or no device).');
@@ -696,6 +1211,7 @@ export function PlayerApp({ onOpenEditor }: { onOpenEditor: () => void }) {
       const src = ctx.createBufferSource();
       src.buffer = buffer;
       src.connect(gain);
+      if (micAnalyserRef.current) src.connect(micAnalyserRef.current);
       const now = ctx.currentTime;
       const at = Math.max(now + 0.06, micNextRef.current);
       src.start(at);
@@ -956,16 +1472,21 @@ export function PlayerApp({ onOpenEditor }: { onOpenEditor: () => void }) {
           <h1 className="ps-connect-title">Connect to your device</h1>
           <div className="ps-glass">
             <div className="ps-phones">
+              <div className="ps-devicename" onClick={(e) => e.stopPropagation()}>
+                <b>{server.deviceId || 'PC'}</b>
+                <small>This PC · same name in MuKaraMake Remote</small>
+              </div>
               {phoneList.length === 0 ? (
                 <div className="ps-phonecard is-idle">
                   <PhoneIcon />
-                  <span>PHONE 1</span>
+                  <span>Waiting for phone</span>
                 </div>
               ) : (
                 phoneList.map((p) => (
                   <div className="ps-phonecard is-connected" key={p.id}>
                     <PhoneIcon connected mic={p.mic} />
                     <span>{p.label}</span>
+                    <small className="ps-phone-transport">{p.transport === 'bluetooth' ? 'Bluetooth' : 'Wi-Fi'}</small>
                   </div>
                 ))
               )}
@@ -982,11 +1503,20 @@ export function PlayerApp({ onOpenEditor }: { onOpenEditor: () => void }) {
               <div className="ps-code-hint">
                 {server.running ? (
                   <>
-                    On your phone (same Wi-Fi) open <b>{server.url}</b> and enter this code.
+                    On your phone open <b>MuKaraMake Remote</b>, pick <b>{server.deviceId || 'this PC'}</b> (same Wi-Fi or
+                    Bluetooth) and enter this 5-digit code.
+                    <br />
+                    Phone browser (same Wi-Fi): <b>{server.url}</b>
                   </>
                 ) : (
                   <>Starting the phone server… {server.error}</>
                 )}
+                <br />
+                <span className="ps-bt-status">
+                  {server.bt && server.bt.listening
+                    ? `Bluetooth ready · name on this PC: ${server.bt.name || 'this PC'} (turn on Bluetooth and allow discovery in Windows)`
+                    : `Bluetooth: ${(server.bt && server.bt.error) || 'starting…'}`}
+                </span>
               </div>
               <div className="ps-code-actions">
                 <button type="button" className="ps-ghost-btn" onClick={() => bridge.newCode().then(setServer)}>
@@ -994,7 +1524,7 @@ export function PlayerApp({ onOpenEditor }: { onOpenEditor: () => void }) {
                 </button>
                 {phoneList.length > 0 && (
                   <span className="ps-connected-pill">
-                    <i /> {phoneList.map((p) => p.label).join(', ')} connected
+                    <i /> {phoneList.map((p) => `${p.label} (${p.transport === 'bluetooth' ? 'Bluetooth' : 'Wi-Fi'})`).join(', ')}
                   </span>
                 )}
               </div>
@@ -1115,7 +1645,10 @@ export function PlayerApp({ onOpenEditor }: { onOpenEditor: () => void }) {
                   phoneList.map((p) => (
                     <div className="ps-conncard-phone is-connected" key={p.id}>
                       <PhoneIcon connected mic={p.mic} />
-                      <span>{p.label}</span>
+                      <span>
+                        {p.label}
+                        <small className="ps-phone-transport">{p.transport === 'bluetooth' ? 'Bluetooth' : 'Wi-Fi'}</small>
+                      </span>
                     </div>
                   ))
                 )}
@@ -1256,6 +1789,15 @@ export function PlayerApp({ onOpenEditor }: { onOpenEditor: () => void }) {
           <div className="ps-next">
             NEXT SONG: {queueSongs.length ? queueSongs.map((s) => s.id).join(' | ') : '—'}
           </div>
+          <ScoreHUD
+            live={liveScore}
+            micOn={micMode !== 'off'}
+            hasGuide={guideNotes.length > 0}
+            onOpenPanel={() => setMidiOpen(true)}
+          />
+          {guideNotes.length > 0 && !result && (
+            <PitchGuide notes={guideNotes} getTime={getPlayTime} getLive={getLiveScore} delay={micDelay} />
+          )}
           {!project && !loading && (
             <div className="ps-nolyrics">No timed lyrics for this song — audio only</div>
           )}
@@ -1358,6 +1900,40 @@ export function PlayerApp({ onOpenEditor }: { onOpenEditor: () => void }) {
                 />
               </label>
             )}
+            {micMode !== 'off' && (
+              <button
+                type="button"
+                className="ps-bar-btn ps-bar-delay"
+                onClick={() => setDelayOpen(true)}
+                title="Measure the microphone delay (time for the voice to reach the PC)"
+              >
+                Delay {micDelay.toFixed(2)}s
+              </button>
+            )}
+            {midi && midi.channels.length > 0 && (
+              <select
+                className="ps-bar-select"
+                value={midiChannel}
+                onChange={(e) => changeMidiChannel(Number(e.target.value))}
+                title="MIDI channel used as the scoring guide"
+                aria-label="MIDI channel"
+              >
+                {midi.channels.map((ch) => (
+                  <option key={ch.channel} value={ch.channel}>
+                    MIDI ch {ch.channel + 1}: {ch.instrument || ch.name}
+                  </option>
+                ))}
+                <option value={-1}>MIDI: none</option>
+              </select>
+            )}
+            <button
+              type="button"
+              className="ps-bar-btn"
+              onClick={() => setMidiOpen(true)}
+              title="MIDI channel, lyrics source, GAME models"
+            >
+              MIDI &amp; score
+            </button>
             <button type="button" className="ps-bar-btn" onClick={() => setQueueOpen((v) => !v)}>
               Queue ({queueSongs.length})
             </button>
@@ -1365,7 +1941,56 @@ export function PlayerApp({ onOpenEditor }: { onOpenEditor: () => void }) {
               ⛶
             </button>
           </div>
+
+          {result && (
+            <ResultOverlay
+              result={result}
+              title={current.title}
+              best={bestScore}
+              isBest={isNewBest}
+              countdown={nextCountdown}
+              canNext={queueSongs.length > 0}
+              onNext={resultNext}
+              onAgain={resultAgain}
+              onBack={backToBrowse}
+            />
+          )}
         </div>
+      )}
+
+      {delayOpen && (
+        <MicDelayPanel
+          delay={micDelay}
+          micOn={micMode !== 'off'}
+          getMicPc={getMicPc}
+          onApply={applyMicDelay}
+          onClear={() => applyMicDelay(0)}
+          onClose={() => setDelayOpen(false)}
+        />
+      )}
+
+      {bridge && midiOpen && current && (
+        <MidiPanel
+          song={current}
+          midiName={midiName}
+          channels={midi?.channels || []}
+          channel={midiChannel}
+          lyricsSource={lyricsSource}
+          hasMidiLyrics={midiLines.length > 0}
+          hasFileLyrics={!!current.lyrics && !!lyrics.text.trim()}
+          guideCount={guideNotes.length}
+          models={models}
+          activeModel={activeModel}
+          gameJob={gameJob}
+          onClose={() => setMidiOpen(false)}
+          onChannel={changeMidiChannel}
+          onLyricsSource={changeLyricsSource}
+          onPickMidi={() => void pickMidi()}
+          onTranscribe={(lang) => void transcribeVocals(lang)}
+          onInstallModel={(id) => void installModel(id)}
+          onUseModel={(id) => void useModel(id)}
+          onRemoveModel={(id) => void removeModel(id)}
+        />
       )}
 
       {/* overlays */}
